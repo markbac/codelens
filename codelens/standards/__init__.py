@@ -14,6 +14,7 @@ from codelens.baseline import Breach
 from codelens.config import CodeLensConfig, StandardSelection
 from codelens.identity import project_root, relative_posix, statement_fingerprint
 from codelens.model.project import ProjectModel
+from codelens.parser.ewp import is_cpp
 from codelens.standards.deviations import Deviation, apply_deviations, load_deviations, scan_markers
 from codelens.standards.engines import Hit, Records, run_ast_engines, run_callgraph_engine, run_system_engines
 from codelens.standards.importers import map_to_rule, read_import
@@ -190,6 +191,14 @@ def _native_hits(model: ProjectModel, config: CodeLensConfig, rules: list[Rule])
                 continue
             index = ci.Index.create()
             parsed = index.parse(str(tu.path), args=[*build_clang_args(tu, config), "-D__NO_CTYPE", *extra])
+            if is_cpp(tu.path):          # no C rules, but what it uses from a C header is used
+                if system_rules:
+                    seen = Records()
+                    run_ast_engines(ci, Path(tu.path), parsed, [], file_cache, seen, collect=True, first_party=fp_files)
+                    for entity, units in seen.refs.items():
+                        for unit in units:
+                            records.add_ref(entity, unit)
+                continue
             hits.extend(run_ast_engines(ci, Path(tu.path), parsed, ast_rules, file_cache, records,
                                         collect=bool(system_rules), first_party=fp_files))
             hits.extend(run_diagnostic_engine(Path(tu.path), parsed, diag_rules))
@@ -276,7 +285,8 @@ def run_standards(model: ProjectModel, config: CodeLensConfig, today=None) -> St
                 result.lint_checked[rule.key] = _python_rule_tools(std, rule.id, needs) & lint.ran
 
     raw = findings_for_language(raw, standards)
-    result.languages = {getattr(m, "language", "c") or "c" for m in model.first_party_modules()}
+    result.languages = {"cpp" if is_cpp(m.path) else getattr(m, "language", "c") or "c"
+                        for m in model.first_party_modules()}
     result.deviations = load_deviations(cfg.deviations_file, standards) if cfg.deviations_file else []
     markers = None
     if result.deviations:

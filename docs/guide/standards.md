@@ -216,7 +216,8 @@ list` to see how each guideline is checked.
 **AUTOSAR.** The AUTOSAR guidelines are written for C++14. `autosar-cpp14` holds only those that
 mean something in C (loops, `switch`, `goto`, the preprocessor, pointers, unused code, the
 library functions C has). Each reuses the check of the MISRA C or CERT C rule it matches. Rule
-A2-11-1 (no `volatile`) is real but embedded code cannot follow it: use `exclude_rules`.
+A2-11-1 (no `volatile`) is real but embedded code cannot follow it: use `exclude_rules`. Like the
+other C standards it checks C files only, see [C++](cpp.md#coding-standards).
 
 **CodeLens checks.** The `codelens` standard holds checks that are not in a published standard:
 

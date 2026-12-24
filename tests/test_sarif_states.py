@@ -91,7 +91,7 @@ def test_diff_mode_does_not_count_findings_outside_the_diff_as_resolved(tmp_path
 # --- compare and pr-comment ---------------------------------------------------------
 
 FILES = {"c": "a.c", "cpp": "a.cpp", "python": "a.py"}
-# Directory mode does not pick up .cpp files, a compile database does
+# The C++ case goes through a compile database
 CPP_CONFIG = ("project:\n  mode: compile_commands\n  source_dir: .\n  compile_commands: compile_commands.json\n"
               "scope:\n  first_party: [src]\ntool:\n  target: native\n")
 

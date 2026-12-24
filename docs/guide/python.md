@@ -16,8 +16,8 @@ scope:
 ```
 
 `codelens init` writes this for a folder with a `pyproject.toml` or `setup.py` and no C build
-input. Without `project.languages`, a directory-mode project is judged by its files: `.c` files
-mean C, `.py` files mean Python. A project read from a C build input (`.ewp`,
+input. Without `project.languages`, a directory-mode project is judged by its files: C and C++
+files mean C, `.py` files mean Python. A project read from a C build input (`.ewp`,
 `compile_commands.json`, Keil or CubeIDE) stays C only unless `project.python_dir` or
 `project.languages` asks for Python, so a helper script in a C project does not change its
 results or baseline. `project.python_dir` points at the Python part of a mixed repository.

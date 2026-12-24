@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from codelens.identity import project_root
+from codelens.parser.ewp import is_cpp
 from codelens.standards.engines import SOURCE_CHECKS, Hit, source_check
 from codelens.standards.rules import Rule
 
@@ -113,8 +114,16 @@ def analysed_modules(model, config, language: str = "c") -> list:
             and getattr(m, "language", "c") == language]
 
 
-def first_party_files(model, config, language: str = "c") -> list[Path]:
-    """Translation units in the analysed scope plus the headers they include from analysed folders."""
+def runs_on_cpp(rule: Rule) -> bool:
+    """The C standards check C files only. The exception is CodeLens's own search for passwords, keys
+    and addresses in the text, which does not depend on the language."""
+    return rule.standard == "codelens" and rule.check_type == "native" and all(
+        c.engine == "source" and "pattern" in c.match for c in rule.native_checks)
+
+
+def first_party_files(model, config, language: str = "c", cpp: bool = False) -> list[Path]:
+    """Translation units in the analysed scope plus the headers they include from analysed folders.
+    C++ files, and headers that only they include, are left out unless ``cpp`` is set."""
     root = project_root(config)
     scope = config.scope
     analyse = set(scope.analyse) or {"first_party"}
@@ -132,7 +141,7 @@ def first_party_files(model, config, language: str = "c") -> list[Path]:
             return False
         return "." in wanted or any(p in wanted for p in parts)
 
-    modules = analysed_modules(model, config, language)
+    modules = [m for m in analysed_modules(model, config, language) if cpp or not is_cpp(m.path)]
     files = {Path(m.path) for m in modules}
     for m in modules:
         for edge in m.all_include_edges:
@@ -166,6 +175,11 @@ def run_source_engines(model, config, rules: list[Rule]) -> list[Hit]:
         if has_cstd:
             sf.__dict__["_cstd_header_funcs"] = header_funcs
         hits.extend(source_hits(sf, rules))
+    cpp_rules = [r for r in rules if runs_on_cpp(r)]
+    if cpp_rules:
+        for path in set(first_party_files(model, config, cpp=True)) - {sf.path for sf in sources}:
+            if (sf := SourceFile.read(path)) is not None:
+                hits.extend(source_hits(sf, cpp_rules))
     return hits
 
 

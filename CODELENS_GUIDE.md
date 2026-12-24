@@ -11,6 +11,7 @@ The guide is split by topic. Each section below opens the file that holds it.
 - [Renamed from FWLens](docs/guide/getting-started.md#renamed-from-fwlens)
 - [Other build systems and IDEs](docs/guide/getting-started.md#other-build-systems-and-ides)
 - [Directory mode (no .ewp)](docs/guide/getting-started.md#directory-mode-no-ewp)
+- [C++](docs/guide/cpp.md#c)
 - [Python](docs/guide/python.md#python)
 - [Reading the HTML report](docs/guide/getting-started.md#reading-the-html-report)
 - [Web UI (`codelens serve`)](docs/guide/web-ui.md#web-ui)

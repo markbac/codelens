@@ -58,8 +58,8 @@ project:
 
   # --- Option C: Directory mode (no build file) ---
   # Set project.source_dir instead of project.ewp / compile_commands to analyse
-  # a plain folder of .c/.h files -- codelens will recursively glob *.c under
-  # this directory.
+  # a plain folder of C and C++ files -- codelens will look for .c, .cpp, .cc
+  # and .cxx files under this directory.
   #
   # source_dir: C:\Projects\some-library
 

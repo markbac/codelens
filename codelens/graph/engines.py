@@ -29,6 +29,7 @@ from codelens.model.project import (
     ProjectModel,
     StackRisk,
 )
+from codelens.parser.ewp import C_SUFFIXES, is_cpp
 
 
 def graph_key(func: FunctionMetrics) -> str:
@@ -292,8 +293,13 @@ def detect_dead_code(model: ProjectModel, call_graph: nx.DiGraph, config: CodeLe
     for module in model.modules:
         file_scope_refs.update(module.file_scope_fn_refs)
 
+    # Calls in a C++ template name only the method, so any call of that name keeps a C++ function alive.
+    called = file_scope_refs | {c for f in model.all_functions() for c in f.callees}
+
     for func in model.first_party_functions():
         if func.is_entry_point or func.is_isr:
+            continue
+        if is_cpp(func.file) and func.name.rsplit("::", 1)[-1] in called:
             continue
         if func.name in entry_points:
             func.is_entry_point = True
@@ -486,7 +492,7 @@ def compute_global_access_risk(model: ProjectModel) -> None:
 
     def _visible(gv: GlobalVarInfo, func) -> bool:
         # A file-local static can only be touched from its own file (#61).
-        return not (gv.is_static and gv.file.suffix == ".c" and gv.file != func.file)
+        return not (gv.is_static and gv.file.suffix.lower() in C_SUFFIXES and gv.file != func.file)
 
     for func in model.all_functions():
         for var_name in func.global_reads:

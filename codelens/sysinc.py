@@ -57,13 +57,13 @@ def parse_target_triple(stderr: str) -> str:
 
 
 @functools.lru_cache(maxsize=16)
-def detect_system_includes(target: str, sysroot: str = "") -> tuple[tuple[str, ...], str, str]:
+def detect_system_includes(target: str, sysroot: str = "", language: str = "c") -> tuple[tuple[str, ...], str, str]:
     """Return (include dirs, compiler used or "", target triple or ""). Empty when no compiler is found."""
     for name in _compiler_candidates(target):
         exe = shutil.which(name)
         if not exe:
             continue
-        cmd = [exe, "-E", "-x", "c", "-", "-v"]
+        cmd = [exe, "-E", "-x", language, "-", "-v"]
         if sysroot:
             cmd.insert(1, f"--sysroot={sysroot}")
         try:

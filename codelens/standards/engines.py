@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from codelens.identity import body_fingerprint, function_source
+from codelens.parser.ewp import is_cpp
 from codelens.standards.astutil import callee_name, resolve_kind
 from codelens.standards.rules import Rule
 
@@ -325,6 +326,8 @@ def run_callgraph_engine(model, rules: list[Rule], file_cache: dict) -> list[Hit
     for r in wanted:
         for name in sorted(in_cycle):
             f = funcs[name]
+            if is_cpp(f.file):
+                continue
             fp = {"body_hash": body_fingerprint(function_source(f, file_cache.setdefault("_funcs", {})),
                                                 getattr(f, "language", "c"))["body_hash"]}
             hits.append(Hit(r, Path(f.file), f.line, name, _source_text(file_cache, str(f.file), f.line, f.line), fp))

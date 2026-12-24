@@ -23,7 +23,7 @@ from pathlib import Path
 
 from codelens.config import CodeLensConfig
 from codelens.model.project import IARGroup
-from codelens.parser.ewp import TranslationUnit, _classify_boundary
+from codelens.parser.ewp import C_SUFFIXES, TranslationUnit, _classify_boundary
 
 
 @dataclass
@@ -172,7 +172,7 @@ def parse_compile_commands(config: CodeLensConfig) -> CompileCommandsParseResult
         if not file_path.is_absolute():
             file_path = (work_dir / file_path).resolve()
 
-        if file_path.suffix.lower() not in (".c", ".cpp", ".cc", ".cxx"):
+        if file_path.suffix.lower() not in C_SUFFIXES:
             continue
 
         cmd_args = entry.get("arguments") or entry.get("command", "")
