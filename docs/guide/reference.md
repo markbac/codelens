@@ -267,7 +267,7 @@ python:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `ruff.enabled`, `pylint.enabled` | `true` | Run the tool. ruff is installed with CodeLens; pylint comes with `pip install codelens[python]`. A missing tool is one line in the output and its findings are skipped. |
+| `ruff.enabled`, `pylint.enabled` | `true` | Run the tool. ruff is installed with CodeLens; pylint comes with the `python` extra. A missing tool is one line in the output and its findings are skipped. |
 | `ruff.rules`, `pylint.rules` | `auto` | `project`: the project's own config. `codelens`: CodeLens's default, ignoring the project's config (its excludes included). `auto`: the project's config when the Python folder or a folder above it, up to the repository root, has one, else CodeLens's default. |
 | `pylint.jobs` | `0` | `--jobs` for pylint. |
 | `prefer` | `ruff` | Which copy is kept when both tools report the same thing at the same line. |

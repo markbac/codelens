@@ -235,7 +235,7 @@ scope:
 
 `codelens init` writes this for a folder with a `pyproject.toml` or `setup.py`. Python functions
 get the same metrics as C, ruff and pylint findings join the gate, PR check and SARIF
-(`pip install codelens[python]` adds pylint), and Python coding standards are available. A
+(the `python` extra adds pylint), and Python coding standards are available. A
 repository with both C and Python is analysed in one run. See [Python](python.md) for what is
 scanned, the limits, ruff and pylint, standards, baselines and CI.
 

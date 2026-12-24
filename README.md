@@ -11,7 +11,7 @@
 
 - **Multi-Build System Support**: Parses **CMake** compilation databases (`compile_commands.json`), **Make** build logs, **IAR Embedded Workbench** (`.ewp`), **Keil uVision** (`.uvprojx`) and **STM32CubeIDE** (`.cproject`) project files, or directory trees.
 - **Static Code Analysis**: Computes Cyclomatic Complexity, Cognitive Complexity, Halstead metrics, function length, block depth, parameter counts, and magic number density using `libclang`.
-- **Python**: Python files get the same per-function metrics (complexity, Halstead, length, depth, parameters, magic numbers, calls), hotspots and documentation coverage, from Python's own `ast` module, with no libclang needed for a Python-only project. A repository with both C and Python is analysed in one run. ruff and pylint findings join the gate, PR check and SARIF (pylint with `pip install codelens[python]`), and the PEP 8, PEP 257, PEP 484, Python security and Google style standards report them under their guidelines, with `python-hides` for `# noqa` and `# pylint: disable` that may hide a finding.
+- **Python**: Python files get the same per-function metrics (complexity, Halstead, length, depth, parameters, magic numbers, calls), hotspots and documentation coverage, from Python's own `ast` module, with no libclang needed for a Python-only project. A repository with both C and Python is analysed in one run. ruff and pylint findings join the gate, PR check and SARIF (pylint with the `python` extra), and the PEP 8, PEP 257, PEP 484, Python security and Google style standards report them under their guidelines, with `python-hides` for `# noqa` and `# pylint: disable` that may hide a finding.
 - **Documentation coverage**: the share of public functions with a docstring (Python) or a Doxygen comment (C), per file and overall, with an optional minimum (`thresholds.doc_coverage_min`).
 - **Architecture & Layer Boundaries**: Categorizes code across SDK, ThirdParty, BSP, RTOS, Middleware, Services, and Application layers, measuring coupling and instability metrics (Zone of Pain / Zone of Uselessness).
 - **RTOS Analysis**: Mappings for embOS RTOS tasks, stacks, priorities, mailboxes, semaphores, and synchronization mechanisms.
@@ -32,7 +32,7 @@
 3. Install CodeLens and its dependencies (`pyproject.toml` is the single source of truth):
    ```bash
    pip install -e .[dev]      # from a checkout
-   pip install codelens         # or from a package index
+   pip install "git+https://github.com/markbac/codelens@v0.31.0"   # or a release; not on PyPI
    ```
 
    **With the other dev tools:** [devtools-installer](https://github.com/markbac/devtools-installer) installs and updates CodeLens on a Windows dev PC, in WSL or in a Windows folder, together with groma, techwright and the rest. Running it again updates everything.
