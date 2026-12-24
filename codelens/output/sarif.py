@@ -9,13 +9,16 @@ URIs against %SRCROOT%, and each result carries a stable partial fingerprint.
 from __future__ import annotations
 
 import json
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from codelens.baseline import METRIC_INFO, Breach, compute_breaches
 from codelens.config import CodeLensConfig
-from codelens.identity import SCHEME, project_root, relative_posix
+from codelens.identity import NEW, SCHEME, Match, MatchResult, project_root, relative_posix
 from codelens.model.project import ProjectModel
+from codelens.pr_check import breaches_from_entries
 
 
 def tool_version() -> str:
@@ -39,7 +42,44 @@ def rule_id(metric: str) -> str:
 def result_level(b: Breach) -> str:
     if b.category:
         return CATEGORY_LEVEL.get(b.category, "warning")
-    return METRIC_INFO[b.metric][2]
+    # A resolved finding from an older reference can name a metric this version no longer has
+    return METRIC_INFO[b.metric][2] if b.metric in METRIC_INFO else "warning"
+
+
+@dataclass
+class SarifComparison:
+    """The comparison with a reference that a SARIF file reports, and what the reference was."""
+    result: MatchResult
+    kind: str                           # "baseline" | "file" | "revision"
+    reference: str                      # path as given, or git revision
+    include_absent: bool = False        # also write the resolved findings, as "absent"
+    flash_change: int | None = None     # bytes
+    ram_change: int | None = None
+
+
+def baseline_state(m: Match) -> str:
+    """SARIF ``baselineState`` of a current finding: only a worse value is ``updated``, as in the gate."""
+    if m.status == NEW:
+        return "new"
+    return "updated" if m.worsened else "unchanged"
+
+
+def comparison_properties(c: SarifComparison, model: ProjectModel) -> dict[str, Any]:
+    counts = Counter(baseline_state(m) for m in c.result.matches)
+    props: dict[str, Any] = {
+        "kind": c.kind,
+        "reference": c.reference,
+        "languages": sorted({m.language for m in model.modules}),
+        "new": counts["new"],
+        "worsened": counts["updated"],
+        "unchanged": counts["unchanged"],
+        "resolved": len(c.result.resolved),
+    }
+    if c.flash_change is not None:
+        props["flashBytesChange"] = c.flash_change
+    if c.ram_change is not None:
+        props["ramBytesChange"] = c.ram_change
+    return props
 
 
 def rule_info(model: ProjectModel) -> dict[str, dict[str, Any]]:
@@ -162,7 +202,7 @@ def build_cwe(breaches: list[Breach], cwe_by_rule: dict[str, list[str]]) -> tupl
     return taxonomy, summary
 
 
-def breach_to_result(b: Breach, rule_index: dict[str, int]) -> dict[str, Any]:
+def breach_to_result(b: Breach, rule_index: dict[str, int], state: str | None = None) -> dict[str, Any]:
     rid = rule_id(b.metric)
     properties: dict[str, Any] = {}
     if b.tool_code:
@@ -191,6 +231,8 @@ def breach_to_result(b: Breach, rule_index: dict[str, int]) -> dict[str, Any]:
     }
     if properties:
         result["properties"] = properties
+    if state:
+        result["baselineState"] = state
     return result
 
 
@@ -270,22 +312,31 @@ def outside_first_party(model: ProjectModel, config: CodeLensConfig, uris: set[s
 
 
 def generate_sarif_report(model: ProjectModel, config: CodeLensConfig,
-                          breaches: list[Breach] | None = None) -> dict[str, Any]:
-    """Generate SARIF 2.1.0 JSON payload from project breaches (computed unless given)."""
+                          breaches: list[Breach] | None = None,
+                          comparison: SarifComparison | None = None) -> dict[str, Any]:
+    """
+    Generate SARIF 2.1.0 JSON payload from project breaches (computed unless given). With a
+    comparison, `breaches` must be the list that was compared, and each result gets its state.
+    """
     if breaches is None:
         breaches = compute_breaches(model, config)
     info = rule_info(model)
     cwe_by_rule = {k: v["cwe"] for k, v in info.items() if v["cwe"]}
-    rules = build_rules(breaches, info)
+    states = {id(m.current): baseline_state(m) for m in comparison.result.matches} if comparison else {}
+    absent = breaches_from_entries(comparison.result.resolved) if comparison and comparison.include_absent else []
+    rules = build_rules([*breaches, *absent], info)
     rule_index = {r["id"]: i for i, r in enumerate(rules)}
 
     metrics, artifacts = build_metrics(model, config)
     run: dict[str, Any] = {
         "tool": {"driver": {"name": "CodeLens", "version": tool_version(), "rules": rules}},
         "artifacts": artifacts,
-        "results": [breach_to_result(b, rule_index) for b in breaches],
+        "results": [breach_to_result(b, rule_index, states.get(id(b))) for b in breaches]
+                   + [breach_to_result(b, rule_index, "absent") for b in absent],
         "properties": {"codelens": metrics},
     }
+    if comparison:
+        metrics["comparison"] = comparison_properties(comparison, model)
     metrics["thirdPartyFiles"] = outside_first_party(
         model, config, {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in run["results"]})
     if cwe_by_rule:
@@ -300,10 +351,11 @@ def generate_sarif_report(model: ProjectModel, config: CodeLensConfig,
 
 
 def write_sarif_report(model: ProjectModel, config: CodeLensConfig, output_path: Path,
-                       breaches: list[Breach] | None = None) -> Path:
+                       breaches: list[Breach] | None = None,
+                       comparison: SarifComparison | None = None) -> Path:
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = generate_sarif_report(model, config, breaches)
+    payload = generate_sarif_report(model, config, breaches, comparison)
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
     return output_path

@@ -265,11 +265,27 @@ extracted is listed as moved, not as one fixed plus one new.
 | `--dry-run` | print the Markdown, post nothing |
 | `--no-update` | create a new comment each time instead of updating the existing one |
 | `--markdown FILE`, `--max-items N`, `--report-url URL` | output controls |
+| `--sarif FILE` | also write SARIF with `baselineState`, including resolved findings; not with `--current` |
 | `--base-label TEXT` | how the reference is named in the comment (default "the target branch") |
 | `--max-flash-growth BYTES`, `--max-ram-growth BYTES` | fail when the footprint grows by more than this; need `project.map_file` |
 
 The comment is identified by a hidden marker, so re-running a pipeline updates it instead of
 adding another.
+
+`--sarif` is for review tools that read `baselineState`, such as
+[pr-pull](https://github.com/markbac/pr-pull). Do not upload this file to GitHub code scanning: it
+does not use `baselineState`, so resolved (`absent`) findings could appear as open alerts. Publish it as an
+artifact instead:
+
+```yaml
+      - run: codelens pr-comment --config config.yaml --base-ref origin/${{ github.base_ref }} --sarif codelens.sarif
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codelens-sarif
+          path: codelens.sarif
+```
 
 ### GitHub Actions
 
@@ -318,6 +334,22 @@ The repository ships a composite action that installs CodeLens from the action's
 Set `upload-sarif: "true"` (with `permissions: security-events: write`) to send the findings to
 GitHub code scanning. Outside the action, `codelens analyze --sarif out.sarif` (also on `report` and
 `export`, or `sarif` in `output.formats`) writes SARIF 2.1.0 for `github/codeql-action/upload-sarif`.
+
+With `--baseline`, each result of `--sarif` also says how it compares, as SARIF `baselineState`:
+
+| `baselineState` | Finding |
+|---|---|
+| `new` | not in the reference |
+| `updated` | worse than in the reference |
+| `unchanged` | the same or better, including code that was moved or renamed |
+| `absent` | resolved (only from `compare` and `pr-comment`, see [the PR check](#pr--mr-quality-check)) |
+
+`runs[0].properties.codelens.comparison` says what the reference was (`kind`: `baseline`, `file` or
+`revision`, and `reference`), the `languages` analysed, the number of `new`, `worsened`, `unchanged`
+and `resolved` findings, and `flashBytesChange` and `ramBytesChange` when both sides recorded a
+footprint. Neither is written when there is nothing to compare with: no `--baseline`, a baseline file
+that does not exist yet, or `--update-baseline`. The file that `report` writes for `sarif` in
+`output.formats` never has them, so use `--sarif` for states.
 
 The SARIF file also carries the key metrics, so a SARIF viewer shows them without the HTML report:
 
