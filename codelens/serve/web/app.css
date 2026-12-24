@@ -1,0 +1,61 @@
+/* codelens serve: the page's own styles, on top of the Neutralino UI kit (nt.css). */
+.nt-brand .nt-app-logo.fw-logo { background: var(--nt-accent); color: var(--nt-on-accent); border-radius: var(--nt-r-sm); padding: 4px; }
+.workspace { font-size: var(--nt-fs-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+@media (max-width: 760px) { .workspace { display: none; } }
+main h1 { margin: 0 0 6px; }
+main > .page > p.nt-muted { max-width: 80ch; margin-top: 0; }
+.page { display: flex; flex-direction: column; gap: var(--nt-gap); }
+.page[hidden] { display: none; }
+.nt-field.narrow { max-width: 420px; }
+
+/* Run */
+.run-form, .compare-form { display: flex; flex-direction: column; gap: var(--nt-gap); max-width: 860px; }
+.commands { border: 0; margin: 0; padding: 0; min-width: 0; }
+.commands legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.command-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.command { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--nt-border-control); border-radius: var(--nt-r-md); cursor: pointer; background: var(--nt-surface); }
+.command:hover { border-color: var(--nt-accent); }
+.command:has(input:checked) { border-color: var(--nt-accent); background: var(--nt-accent-soft); box-shadow: inset 0 0 0 1px var(--nt-accent); }
+.command input { margin-top: 3px; accent-color: var(--nt-accent); }
+.command-text { display: flex; flex-direction: column; gap: 2px; }
+.command-text .nt-muted { font-size: var(--nt-fs-sm); }
+.record { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-end; }
+.record[hidden] { display: none; }
+.record .nt-field { flex: 1 1 260px; max-width: 360px; }
+
+.live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.live-head h2 { margin: 0; font-size: 1rem; }
+.live-links .file-links { gap: 12px; }
+.log { margin: 0; max-height: 60vh; overflow: auto; padding: 12px; border-radius: var(--nt-r-md); background: var(--nt-subtle); border: 1px solid var(--nt-border); font: 12px/1.5 var(--nt-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nt-text); }
+.live { max-width: 1100px; }
+.md h3 { font-size: 1.05rem; margin: 4px 0 8px; }
+.md h4 { font-size: 0.95rem; margin: 14px 0 6px; }
+.md p { margin: 0 0 8px; }
+.md .md-table { width: auto; min-width: 320px; margin-bottom: 10px; }
+
+/* Runs */
+.file-links { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
+.nt-pill.kept { margin-left: 6px; }
+.empty { padding: 20px 0; }
+
+/* History */
+.chart-card { max-width: 800px; }
+.chart-card h2 { margin: 0 0 8px; font-size: 1rem; }
+.history-chart { width: 100%; max-width: 760px; height: auto; display: block; }
+.history-chart .axis { stroke: var(--nt-border-strong); }
+.history-chart .line { fill: none; stroke: var(--nt-accent); stroke-width: 2; }
+.history-chart .dot { fill: var(--nt-accent); }
+.history-chart .label { fill: var(--nt-muted); font: 11px var(--nt-font-sans); }
+td.worse { color: var(--nt-bad); font-weight: 600; }
+td.better { color: var(--nt-ok); font-weight: 600; }
+
+/* Config */
+.config-text { width: 100%; min-height: 60vh; font: 12.5px/1.5 var(--nt-font-mono); tab-size: 2; white-space: pre; }
+.config-status { margin: 0; min-height: 1.4em; white-space: pre-wrap; }
+.config-status.ok { color: var(--nt-ok); }
+.config-status.bad { color: var(--nt-bad); }
+
+/* Help */
+.help .nt-card { max-width: 860px; }
+.help h2 { font-size: 1rem; margin: 18px 0 6px; }
+.help h2:first-child { margin-top: 0; }

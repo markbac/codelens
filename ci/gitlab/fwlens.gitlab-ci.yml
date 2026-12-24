@@ -1,0 +1,16 @@
+# FWLens is now CodeLens. This file is kept so existing includes keep working; it includes
+# codelens.gitlab-ci.yml and keeps the old job name (.fwlens) and variables (FWLENS_*).
+# New pipelines should include codelens.gitlab-ci.yml and extend .codelens.
+
+include:
+  - remote: 'https://raw.githubusercontent.com/markbac/codelens/main/ci/gitlab/codelens.gitlab-ci.yml'
+
+.fwlens:
+  extends: .codelens
+  variables:
+    FWLENS_CONFIG: config.yaml
+    FWLENS_BASELINE: ""
+    FWLENS_EXTRA_ARGS: ""
+    CODELENS_CONFIG: $FWLENS_CONFIG
+    CODELENS_BASELINE: $FWLENS_BASELINE
+    CODELENS_EXTRA_ARGS: $FWLENS_EXTRA_ARGS

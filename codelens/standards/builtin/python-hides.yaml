@@ -1,0 +1,100 @@
+# Built-in CodeLens rule set for Python suppression comments that may hide a finding.
+#
+# Comments are read with Python's tokenizer, so strings and docstrings are never read as
+# suppressions. Categories are confidence that a finding is hidden, as in codelens-hides.
+# The checks are in codelens/standards/pyhides.py.
+schema_version: 1
+standard:
+  id: python-hides
+  name: CodeLens hidden Python findings
+  revision: '1'
+  language: python
+  guideline_text: https://github.com/markbac/codelens
+  categories:
+  - high
+  - medium
+  - low
+  undeviable_categories: []
+  severity_map:
+    high: error
+    medium: warning
+    low: note
+rules:
+- id: PYHIDE-1
+  kind: rule
+  title: Bare noqa silences every check on the line
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: full
+  notes: 'A # noqa with no codes hides any finding on that line, including ones added later.'
+  help: 'Name the codes (# noqa: F401) and record why, or fix the finding.'
+  check:
+    type: native
+    engine: source
+    match:
+      name: python_hidden_finding
+      check: bare-noqa
+- id: PYHIDE-2
+  kind: rule
+  title: noqa without a deviation reference
+  category: medium
+  decidable: true
+  scope: single-tu
+  coverage: full
+  notes: 'A # noqa: CODE silences a named check with no record of why. Not reported when a deviation reference (DEV-012,
+    deviation record) is on the line or within 15 lines above.'
+  help: Fix the finding, or add a deviation reference and record it in the deviations file.
+  check:
+    type: native
+    engine: source
+    match:
+      name: python_hidden_finding
+      check: noqa-without-deviation
+- id: PYHIDE-3
+  kind: rule
+  title: pylint disable without a deviation reference
+  category: medium
+  decidable: true
+  scope: single-tu
+  coverage: full
+  notes: '# pylint: disable= and disable-next= silence pylint for a line or a whole block. Not reported with a deviation
+    reference nearby.'
+  help: Fix the finding, or add a deviation reference; prefer disable-next over a block-wide disable.
+  check:
+    type: native
+    engine: source
+    match:
+      name: python_hidden_finding
+      check: pylint-disable-without-deviation
+- id: PYHIDE-4
+  kind: rule
+  title: Whole-file suppression
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: full
+  notes: '# ruff: noqa, # flake8: noqa, # pylint: skip-file and a module-level # pylint: disable before any code
+    switch checks off for the whole file.'
+  help: Remove it and suppress single lines with named codes, or exclude the file in the tool's config with a reason.
+  check:
+    type: native
+    engine: source
+    match:
+      name: python_hidden_finding
+      check: file-wide-suppression
+- id: PYHIDE-5
+  kind: rule
+  title: 'Bare type: ignore'
+  category: low
+  decidable: true
+  scope: single-tu
+  coverage: full
+  notes: '# type: ignore with no error code hides every type error on the line.'
+  help: 'Name the error code, as in # type: ignore[attr-defined], or fix the type.'
+  check:
+    type: native
+    engine: source
+    match:
+      name: python_hidden_finding
+      check: bare-type-ignore

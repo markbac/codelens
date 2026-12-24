@@ -1,0 +1,136 @@
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codelens"
+version = "0.30.0"
+description = "Embedded C Architecture & Static Analysis Platform"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+  { name = "markbac", email = "markbac@github.com" }
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Build Tools",
+    "Topic :: Software Development :: Quality Assurance",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "libclang>=16.0.0",
+    "pyyaml>=6.0",
+    "rich>=13.0.0",
+    "click>=8.1.0",
+    "jinja2>=3.1.0",
+    "matplotlib>=3.7.0",
+    "networkx>=3.0",
+    "scipy>=1.11",
+    "numpy>=1.24",
+    "ctxlogkit @ git+https://github.com/markbac/py-logkit",
+    "ruff>=0.5",                 # Python lint findings (MIT); run as a subprocess
+]
+
+[project.optional-dependencies]
+# pylint findings for Python projects. pylint is GPL-2, so it is optional and only ever run as a
+# separate process (python -m pylint), never imported.
+python = [
+    "pylint>=3.0",
+]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+    "ruff>=0.1.0",
+    "mypy>=1.0.0",
+    "build>=1.0.0",
+    "jsonschema>=4.0",
+    "tomli>=2.0; python_version < '3.11'",   # tests read pyproject.toml; 3.11+ has tomllib
+    "lxml>=4.9",             # validates the JUnit report against its XSD in tests
+    # Only needed to run the tests of packages/py-doc2slides and packages/py-doclint,
+    # which the root pytest configuration collects.
+    "python-pptx>=1.0.0",
+    "colorlog>=6.7.0",
+]
+
+[project.scripts]
+codelens = "codelens.cli:main"
+fwlens = "fwlens:main"   # old name, kept as an alias
+
+[tool.setuptools.package-data]
+codelens = ["config.schema.json", "output/vendor/*", "output/templates/*", "output/nt/*", "serve/web/*", "standards/builtin/*.yaml", "standards/plugins/*/*.yaml", "standards/data/*.yaml", "crypto/catalog/*.yaml", "crypto/*.yaml", "arch/*.yaml", "brief/*.yaml"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["codelens*", "fwlens"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "packages/py-doc2slides/tests", "packages/py-doclint/tests"]
+pythonpath = [".", "packages/py-doc2slides", "packages/py-doclint"]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = [
+    "tests/fixtures/python_pkg/src/shapes/broken.py",   # a syntax error on purpose
+    "tests/fixtures/python_lint",                       # lint violations on purpose
+]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F"]
+# Style rules only. Undefined names (F821), unused imports and variables (F401, F841) and
+# bare excepts (E722) are errors: ignoring F821 hid the NameError in the dependency SVG.
+ignore = ["E402", "E501", "E701", "E731", "E741"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+files = ["codelens", "main.py"]
+
+# Baseline: these modules had type errors when mypy was added to CI (#69). New modules are
+# checked in full. Remove a module from this list once it is clean; do not add to it.
+[[tool.mypy.overrides]]
+module = [
+    "codelens.baseline",
+    "codelens.cli.commands",
+    "codelens.git_history",
+    "codelens.graph.engines",
+    "codelens.header_checks",
+    "codelens.identity",
+    "codelens.metrics.aggregates",
+    "codelens.output.console",
+    "codelens.output.diagrams",
+    "codelens.output.exports",
+    "codelens.output.html_report",
+    "codelens.output.plots",
+    "codelens.output.sarif",
+    "codelens.ownership",
+    "codelens.parser.ast_walker",
+    "codelens.parser.dirscan",
+    "codelens.parser.ewp",
+    "codelens.parser.pipeline",
+    "codelens.pr_check",
+    "codelens.reliability",
+    "codelens.risk",
+    "codelens.rtos_analysis",
+    "codelens.standards",
+    "codelens.stats.distributions",
+]
+ignore_errors = true
+
+[tool.coverage.run]
+source = ["codelens"]
+
+[tool.coverage.report]
+# Modest floor, raised as tests are added. Code that runs in parser worker processes is
+# under-reported (parser/ast_walker.py in particular).
+fail_under = 50

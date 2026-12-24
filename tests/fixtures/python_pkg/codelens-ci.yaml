@@ -1,0 +1,5 @@
+# Fixture for CI on a Python-only repository: the "Composite action on a Python-only project" job in
+# .github/workflows/ci.yml and tests/test_ci_python.py.
+project:
+  source_dir: src
+  languages: [python]

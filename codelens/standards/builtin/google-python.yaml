@@ -1,0 +1,224 @@
+# Built-in CodeLens standard: Google Python Style Guide.
+#
+# The checkable parts of Google's Python style guide. Line length 80 and the google docstring
+# convention. Not for use with pep257. Rules about design judgement are manual.
+#
+# Titles, notes and help are CodeLens's own short summaries; see https://google.github.io/styleguide/pyguide.html for the guideline itself.
+schema_version: 1
+standard:
+  id: google-python
+  name: Google Python Style Guide
+  revision: '1'
+  language: python
+  guideline_text: https://google.github.io/styleguide/pyguide.html
+  categories:
+  - required
+  - advisory
+  undeviable_categories: []
+  severity_map:
+    required: warning
+    advisory: note
+rules:
+- id: naming
+  kind: rule
+  title: Names follow the Google naming rules
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: module_name, ClassName, function_name, CONSTANT_NAME; no single-letter names outside short scopes.
+  help: Rename to the style for that kind of name.
+  check:
+    type: import
+- id: imports
+  kind: rule
+  title: Imports are one per line, at the top, in order
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Grouped standard library, third party, then local, sorted within each group.
+  help: Split and sort the imports (ruff check --select I --fix).
+  check:
+    type: import
+- id: line-length
+  kind: rule
+  title: Lines are at most 80 characters
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: 80 unless the project config sets another length; long URLs and imports are allowed.
+  help: Wrap inside brackets, not with backslashes.
+  check:
+    type: import
+- id: docstring-present
+  kind: rule
+  title: Public modules, classes and functions have docstrings
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Required for public API and for anything non-obvious.
+  help: Add a docstring with a summary line.
+  check:
+    type: import
+- id: docstring-format
+  kind: rule
+  title: Docstrings follow the Google layout
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: A one-line summary ending in punctuation, starting on the first line, then a blank line.
+  help: Rewrite the first line and add the blank line.
+  check:
+    type: import
+- id: docstring-sections
+  kind: rule
+  title: Args, Returns and Raises sections are complete
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Every argument is described under Args:, and sections are not empty.
+  help: Add the missing argument descriptions and sections.
+  check:
+    type: import
+- id: mutable-defaults
+  kind: rule
+  title: No mutable default arguments
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: A list or dict default is shared between calls.
+  help: Default to None and create the value inside the function.
+  check:
+    type: import
+- id: exceptions
+  kind: rule
+  title: Exceptions are specific and chained
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Do not catch everything; re-raise with from to keep the cause.
+  help: Catch specific exceptions and use raise ... from err.
+  check:
+    type: import
+- id: global-state
+  kind: rule
+  title: No mutable global state
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: global statements make code hard to test and reason about.
+  help: Pass state explicitly or keep it on an object.
+  check:
+    type: import
+- id: default-iterators
+  kind: rule
+  title: Use the default iterators
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Iterate a dict directly, not over .keys().
+  help: 'Write for k in d: and k in d.'
+  check:
+    type: import
+- id: lambda
+  kind: rule
+  title: Lambdas are one-liners and not assigned
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Use a def for anything named or longer than one expression.
+  help: Replace the assigned lambda with a def.
+  check:
+    type: import
+- id: logging-format
+  kind: rule
+  title: Logging calls use % placeholders, not f-strings
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Formatting is deferred until the message is emitted, and log tools can group messages.
+  help: Write log.info('Read %s', name) instead of an f-string.
+  check:
+    type: import
+- id: annotations
+  kind: rule
+  title: Public APIs are annotated
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Google encourages type annotations, especially on public interfaces.
+  help: Annotate arguments and return types.
+  check:
+    type: import
+- id: design-judgement
+  kind: rule
+  title: Power features, properties and main guards are used as the guide says
+  category: advisory
+  decidable: false
+  scope: single-tu
+  coverage: partial
+  notes: Metaclasses, import hacks, getters and setters, and the if __name__ == '__main__' guard need a reviewer's
+    judgement.
+  help: Review against the guide; record the result as evidence for this rule.
+  check:
+    type: manual
+tool_map:
+  ruff:
+    N8*: naming
+    E401: imports
+    E402: imports
+    I001: imports
+    E501: line-length
+    D10*: docstring-present
+    D200: docstring-format
+    D205: docstring-format
+    D212: docstring-format
+    D415: docstring-format
+    D410: docstring-sections
+    D411: docstring-sections
+    D414: docstring-sections
+    D417: docstring-sections
+    B006: mutable-defaults
+    E722: exceptions
+    BLE001: exceptions
+    B904: exceptions
+    PLW0603: global-state
+    SIM118: default-iterators
+    E731: lambda
+    G001: logging-format
+    G002: logging-format
+    G003: logging-format
+    G004: logging-format
+    ANN001: annotations
+    ANN201: annotations
+  pylint:
+    C0103: naming
+    C0410: imports
+    C0411: imports
+    C0413: imports
+    C0301: line-length
+    C0114: docstring-present
+    C0115: docstring-present
+    C0116: docstring-present
+    W0102: mutable-defaults
+    W0702: exceptions
+    W0718: exceptions
+    W0707: exceptions
+    W0603: global-state
+    C0201: default-iterators
+    C3001: lambda
+    W1201: logging-format
+    W1202: logging-format
+    W1203: logging-format

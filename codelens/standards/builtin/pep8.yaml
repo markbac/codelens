@@ -1,0 +1,201 @@
+# Built-in CodeLens standard: PEP 8: Style Guide for Python Code.
+#
+# Layout, naming and idiom checks from PEP 8, run by ruff and pylint. Line length is 79 unless the
+# project's ruff or pylint config sets its own. Blank-line checks are preview-only in ruff, so they
+# are manual here: a formatter (ruff format, black) settles them.
+#
+# Titles, notes and help are CodeLens's own short summaries; see https://peps.python.org/pep-0008/ for the guideline itself.
+schema_version: 1
+standard:
+  id: pep8
+  name: 'PEP 8: Style Guide for Python Code'
+  revision: '1'
+  language: python
+  guideline_text: https://peps.python.org/pep-0008/
+  categories:
+  - required
+  - advisory
+  undeviable_categories: []
+  severity_map:
+    required: warning
+    advisory: note
+rules:
+- id: naming
+  kind: rule
+  title: Names follow the PEP 8 naming styles
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Classes CapWords, functions and variables lower_case, constants UPPER_CASE, exceptions end in Error.
+  help: Rename to the style for that kind of name; keep the old name as an alias if it is public API.
+  check:
+    type: import
+- id: imports
+  kind: rule
+  title: Imports are one per line, at the top, and grouped
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Standard library, third party, then local imports, each group sorted, all before other module code.
+  help: Split combined imports, move them to the top of the module and sort them (ruff check --select I --fix).
+  check:
+    type: import
+- id: line-length
+  kind: rule
+  title: Lines are at most the configured length
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: PEP 8 suggests 79 characters for code and 72 for comments and docstrings; many projects choose longer.
+  help: Wrap inside brackets rather than with backslashes, or set the project's own line length.
+  check:
+    type: import
+- id: whitespace
+  kind: rule
+  title: No trailing whitespace; files end with one newline
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Trailing spaces and missing or extra final newlines make noisy diffs.
+  help: Strip trailing whitespace and end the file with a single newline; a formatter does both.
+  check:
+    type: import
+- id: blank-lines
+  kind: rule
+  title: Blank lines separate top-level and method definitions
+  category: advisory
+  decidable: false
+  scope: single-tu
+  coverage: partial
+  notes: Two blank lines around top-level definitions, one between methods. ruff's checks for this are preview-only.
+  help: Run a formatter (ruff format or black), which applies these rules.
+  check:
+    type: manual
+- id: indentation
+  kind: rule
+  title: Indentation uses four spaces, never tabs mixed with spaces
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Mixed tabs and spaces can change meaning between editors and is an error in Python 3.
+  help: Re-indent with four spaces per level.
+  check:
+    type: import
+- id: statements
+  kind: rule
+  title: One statement per line
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Compound statements on one line and stray semicolons hide control flow.
+  help: Put each statement on its own line and drop trailing semicolons.
+  check:
+    type: import
+- id: comparisons
+  kind: rule
+  title: Comparisons to None, booleans and types use the right operator
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Compare to None with is, test truth directly, use not in / is not, and isinstance for types.
+  help: Write x is None, if flag:, x not in y and isinstance(x, T).
+  check:
+    type: import
+- id: exceptions
+  kind: rule
+  title: Exceptions are caught specifically and chained
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: A bare except also catches KeyboardInterrupt and SystemExit; re-raising without from loses the cause.
+  help: Catch the exceptions you expect, and raise NewError(...) from err inside an except block.
+  check:
+    type: import
+- id: lambda-assignment
+  kind: rule
+  title: A lambda is not assigned to a name
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: A def gives the function a real name in tracebacks and room for a docstring.
+  help: 'Replace name = lambda ...: with a def.'
+  check:
+    type: import
+- id: ambiguous-names
+  kind: rule
+  title: No names l, O or I
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: These letters are easily mistaken for 1 and 0 in many fonts.
+  help: Pick a descriptive name.
+  check:
+    type: import
+- id: string-escapes
+  kind: rule
+  title: Strings have no invalid escape sequences
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: An unknown backslash escape is kept literally today but is deprecated and will become an error.
+  help: Use a raw string (r'...') for regular expressions and paths, or double the backslash.
+  check:
+    type: import
+tool_map:
+  ruff:
+    N8*: naming
+    E401: imports
+    E402: imports
+    I001: imports
+    E501: line-length
+    W505: line-length
+    W291: whitespace
+    W292: whitespace
+    W293: whitespace
+    E101: indentation
+    W191: indentation
+    E701: statements
+    E702: statements
+    E703: statements
+    E711: comparisons
+    E712: comparisons
+    E713: comparisons
+    E714: comparisons
+    E721: comparisons
+    E722: exceptions
+    B904: exceptions
+    E731: lambda-assignment
+    E741: ambiguous-names
+    E742: ambiguous-names
+    E743: ambiguous-names
+    W605: string-escapes
+  pylint:
+    C0103: naming
+    C0410: imports
+    C0411: imports
+    C0412: imports
+    C0413: imports
+    C0301: line-length
+    C0303: whitespace
+    C0304: whitespace
+    C0305: whitespace
+    W0311: indentation
+    C0321: statements
+    W0301: statements
+    C0121: comparisons
+    C0123: comparisons
+    W0702: exceptions
+    W0707: exceptions
+    C3001: lambda-assignment
+    W1401: string-escapes

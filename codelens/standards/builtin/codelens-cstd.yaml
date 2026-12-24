@@ -1,0 +1,580 @@
+# Built-in CodeLens rule set for C Coding Standards (ported from cstdcheck).
+#
+# Covers 48 configurable rules across six areas: file organisation, layout and formatting,
+# statements and declarations, comments and documentation, naming conventions, and programming
+# practices. Checks are implemented in codelens/standards/cstd.py and run by the source engine.
+#
+# Categories match cstdcheck's default severities:
+#   error    fails the gate as an error (SARIF error, GitLab High / critical)
+#   warning  reported as a warning (SARIF warning, GitLab Medium / major)
+# Use include_categories: [error] in standards.enabled to gate only on error-level rules.
+#
+# Rule options (such as line-length.max, indent.width, brace-style.style, naming patterns,
+# doc-tags flags, magic-number.allowed and multiple-returns.max) can be tuned under
+# standards.enabled[].options in config.yaml, or by overriding this file in
+# standards.extra_rule_dirs. Individual findings can be waived inline with a comment on the
+# same or previous line:
+#   /* cstd-allow: goto-use -- single cleanup exit */
+# or through standards.deviations_file like any other standard.
+schema_version: 1
+standard:
+  id: codelens-cstd
+  name: CodeLens C Coding Standards
+  revision: "1"
+  language: c
+  guideline_text: https://github.com/markbac/codelens
+  categories: [error, warning]
+  undeviable_categories: []
+  severity_map: { error: error, warning: warning }
+
+rules:
+  # --- File organisation -------------------------------------------------------------------------
+
+  - id: "file-name"
+    kind: rule
+    title: "File names are lowercase and end in .c or .h"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "file-name" } }
+    notes: "Section: File organisation. Flags uppercase characters or extensions other than .c and .h."
+    help: "Rename the file to lowercase with a .c or .h extension."
+
+  - id: "file-header"
+    kind: rule
+    title: "File starts with a Doxygen /** ... */ header comment"
+    category: error
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "file-header" } }
+    notes: "Section: File organisation. The first non-whitespace characters of the file must begin a /** Doxygen block."
+    help: "Add a Doxygen /** ... */ file header comment at the top of the file."
+
+  - id: "file-header-tags"
+    kind: rule
+    title: "File header contains required Doxygen tags and matching @file"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "file-header-tags", tags: ["@file", "@brief", "@details", "@date", "@version", "@copyright", "@addtogroup"] } }
+    notes: "Section: File organisation. Options: tags (list of required tags). Also checks that @file matches the real file name."
+    help: "Add the missing Doxygen tag to the file header comment and ensure @file matches the filename."
+
+  - id: "group-close"
+    kind: rule
+    title: "A Doxygen group opened with @{ is closed with @}"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "group-close" } }
+    notes: "Section: File organisation. Checks that any @{ opened in the file header has a matching @} comment in the file."
+    help: "Add a closing /** @} */ Doxygen comment at the end of the file."
+
+  - id: "section-order"
+    kind: rule
+    title: "Section banner comments appear in file template order"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "section-order" } }
+    notes: "Section: File organisation. Checks header banners (INCLUDES, MACROS AND DEFINES, TYPEDEFS, EXPORTED VARIABLES, GLOBAL FUNCTION PROTOTYPES) and source banners (INCLUDES, DEFINES, LOCAL DATA TYPES, LOCAL FUNCTION PROTOTYPES, LOCAL DATA, GLOBAL FUNCTIONS, LOCAL FUNCTIONS)."
+    help: "Reorder the section banners and their contents to follow the file template order."
+
+  - id: "function-order"
+    kind: rule
+    title: "In .c files, externally visible functions precede static ones"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "function-order" } }
+    notes: "Section: File organisation. Applies to .c files only."
+    help: "Place externally visible (non-static) function definitions before static helper functions."
+
+  - id: "include-guard"
+    kind: rule
+    title: "Headers have #ifndef X, #define X 1 and closing #endif /* X */"
+    category: error
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "include-guard" } }
+    notes: "Section: File organisation. Applies to .h files only."
+    help: "Wrap the header in #ifndef GUARD_H / #define GUARD_H 1 ... #endif /* GUARD_H */."
+
+  - id: "guard-name"
+    kind: rule
+    title: "Include guard is the upper-cased file name plus _H"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "guard-name" } }
+    notes: "Section: File organisation. Applies to .h files (for example mod_util.h -> MOD_UTIL_H)."
+    help: "Rename the include guard macro to match the upper-cased file stem with a _H suffix."
+
+  - id: "system-include"
+    kind: rule
+    title: "Headers do not #include <system headers>"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "system-include" } }
+    notes: "Section: File organisation. Applies to .h files only."
+    help: "Move #include <...> to the .c files that need it and document the dependency in the header."
+
+  # --- Layout and formatting ---------------------------------------------------------------------
+
+  - id: "tabs"
+    kind: rule
+    title: "No tab characters in source files"
+    category: error
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "tabs" } }
+    notes: "Section: Layout and formatting. Reported once per file at the first line containing a tab."
+    help: "Replace all tab characters with spaces."
+
+  - id: "line-length"
+    kind: rule
+    title: "Lines do not exceed the maximum line length"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "line-length", max: 80 } }
+    notes: "Section: Layout and formatting. Options: max (default 80)."
+    help: "Wrap the line so it fits within the configured column limit."
+
+  - id: "indent"
+    kind: rule
+    title: "Statements are indented in whole units and braces align"
+    category: error
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "indent", width: 4 } }
+    notes: "Section: Layout and formatting. Options: width (spaces per indentation level, default 4)."
+    help: "Indent statements in multiples of the configured width and align braces with their owning statement."
+
+  - id: "brace-style"
+    kind: rule
+    title: "Opening and closing braces follow the configured brace style"
+    category: error
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "brace-style", style: "allman" } }
+    notes: "Section: Layout and formatting. Options: style (allman, kr or attach; default allman)."
+    help: "Place opening and closing braces according to the configured brace style."
+
+  - id: "brace-style-type"
+    kind: rule
+    title: "Struct, union and enum opening braces follow the configured style"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "brace-style-type", style: "allman" } }
+    notes: "Section: Layout and formatting. Options: style (allman, attach or any; default allman)."
+    help: "Place the opening brace of the struct, union or enum according to the configured style."
+
+  - id: "missing-braces"
+    kind: rule
+    title: "Bodies of if, else, for, while and do are always in braces"
+    category: error
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-483]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "missing-braces" } }
+    notes: "Section: Layout and formatting. Empty while (x); and for (...); loops are allowed."
+    help: "Enclose the controlled statement in { ... } braces."
+
+  - id: "spacing"
+    kind: rule
+    title: "Consistent spacing around operators, commas, casts and for clauses"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "spacing" } }
+    notes: "Section: Layout and formatting. Checks spaces around binary operators, after commas and casts, between for clauses, and no space between ++/-- and its operand."
+    help: "Add spaces around binary operators, after commas, casts and for semicolons, and remove spaces between ++/-- and operands."
+
+  - id: "comment-blank-line"
+    kind: rule
+    title: "Block and single-line implementation comments have a blank line above"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "comment-blank-line" } }
+    notes: "Section: Layout and formatting. Doxygen comments and 'fall through' comments are exempt."
+    help: "Insert a blank line before the implementation comment."
+
+  - id: "decl-blank-line"
+    kind: rule
+    title: "Blank line separates declarations from statements and between functions"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "decl-blank-line" } }
+    notes: "Section: Layout and formatting. Requires a blank line after local declarations and after each function closing brace."
+    help: "Add a blank line between local declarations and the first statement, and between function definitions."
+
+  # --- Statements and declarations ---------------------------------------------------------------
+
+  - id: "one-statement"
+    kind: rule
+    title: "At most one statement per line"
+    category: error
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "one-statement" } }
+    notes: "Section: Statements and declarations."
+    help: "Split multiple statements onto separate lines."
+
+  - id: "one-declaration"
+    kind: rule
+    title: "Declare only one variable per line"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "one-declaration" } }
+    notes: "Section: Statements and declarations. Flags comma-separated declarations such as 'int a, b;'."
+    help: "Give each variable its own declaration line."
+
+  - id: "init-separate"
+    kind: rule
+    title: "Assign local variable literal initialisers in a separate statement"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "init-separate" } }
+    notes: "Section: Statements and declarations. static and const locals are exempt."
+    help: "Declare the local variable first and assign its initial value in a separate statement."
+
+  - id: "mixed-declarations"
+    kind: rule
+    title: "Declarations appear at the start of a block, not after statements"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "mixed-declarations" } }
+    notes: "Section: Statements and declarations. Also flags loop-header declarations such as 'for (int i = 0; ...)'."
+    help: "Move variable declarations to the top of the enclosing block."
+
+  - id: "shadowing"
+    kind: rule
+    title: "Local variable does not shadow an outer or file-scope name"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-1109]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "shadowing" } }
+    notes: "Section: Statements and declarations."
+    help: "Rename the inner variable so it does not hide a parameter, outer local or file-scope variable."
+
+  - id: "switch-default"
+    kind: rule
+    title: "Every switch statement has a default case"
+    category: error
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-478]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "switch-default" } }
+    notes: "Section: Statements and declarations."
+    help: "Add a default branch to the switch statement to handle unexpected values."
+
+  - id: "switch-fallthrough"
+    kind: rule
+    title: "Non-empty switch case fallthrough is explicitly commented"
+    category: error
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-484]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "switch-fallthrough" } }
+    notes: "Section: Statements and declarations. A case not ending in break, continue, return or goto must contain a comment mentioning 'fall'."
+    help: "Add a break/return statement or an explicit /* falls through */ comment."
+
+  - id: "switch-default-break"
+    kind: rule
+    title: "A final default case ends with break"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "switch-default-break" } }
+    notes: "Section: Statements and declarations."
+    help: "Terminate the final default case with break (or return/continue/goto)."
+
+  # --- Comments and documentation ----------------------------------------------------------------
+
+  - id: "doc-comment"
+    kind: rule
+    title: "Every function definition is preceded by a Doxygen comment"
+    category: error
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "doc-comment", include_static: true } }
+    notes: "Section: Comments and documentation. Options: include_static (default true)."
+    help: "Add a Doxygen /** ... */ comment immediately above the function definition."
+
+  - id: "doc-tags"
+    kind: rule
+    title: "Function Doxygen comment includes required brief, param and return tags"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "doc-tags", require_brief: true, require_params: true, require_return: true, require_direction: true } }
+    notes: "Section: Comments and documentation. Options: require_brief, require_params, require_return, require_direction (all default true)."
+    help: "Document @brief, @param[in|out|in,out] for each parameter, and @return for non-void functions."
+
+  - id: "issue-link"
+    kind: rule
+    title: "Doxygen @todo, @bug and @warning tags link to an issue tracker"
+    category: error
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "issue-link", tags: ["todo", "bug", "warning"] } }
+    notes: "Section: Comments and documentation. Options: tags (default [todo, bug, warning]). File headers are exempt."
+    help: "Include an http(s) URL or href to the corresponding issue tracker item in the comment."
+
+  # --- Naming ------------------------------------------------------------------------------------
+
+  - id: "name-macro"
+    kind: rule
+    title: "Macro #define names match the configured naming pattern"
+    category: error
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "name-macro", pattern: "[A-Z][A-Z0-9_]*" } }
+    notes: "Section: Naming. Options: pattern (regex, default '[A-Z][A-Z0-9_]*')."
+    help: "Rename the macro to uppercase letters, digits and underscores."
+
+  - id: "name-type"
+    kind: rule
+    title: "typedef names match the configured naming pattern"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "name-type", pattern: "[A-Za-z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*(_t)?|[a-z][a-z0-9_]*_t", require_suffix: false } }
+    notes: "Section: Naming. Options: pattern, require_suffix (require trailing _t, default false)."
+    help: "Rename the typedef to match the configured type naming pattern."
+
+  - id: "name-function"
+    kind: rule
+    title: "Function names match public and static naming conventions"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "name-function", public_pattern: "[A-Za-z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*", static_pattern: "[a-z][A-Za-z0-9]*|[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*", exempt: ["main"] } }
+    notes: "Section: Naming. Options: public_pattern, static_pattern, exempt (default [main])."
+    help: "Rename the function to match the project's public (module-prefixed) or static naming convention."
+
+  - id: "name-variable"
+    kind: rule
+    title: "Variable, parameter and member names match the naming convention"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "name-variable", pattern: "[a-z][a-zA-Z0-9]*", throwaway: ["i", "j", "k", "m", "n", "c", "d", "e"] } }
+    notes: "Section: Naming. Options: pattern, throwaway (allowed single-letter names). const declarations are exempt."
+    help: "Use a descriptive identifier matching the configured variable naming pattern."
+
+  # --- Programming practices ---------------------------------------------------------------------
+
+  - id: "define-type"
+    kind: rule
+    title: "Use typedef instead of #define for type aliases"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "define-type" } }
+    notes: "Section: Programming practices. Flags object-like #define macros expanding to C types."
+    help: "Replace the #define type alias with a typedef declaration."
+
+  - id: "bool-literal"
+    kind: rule
+    title: "Initialise bool variables with true/false rather than 0/1"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "bool-literal" } }
+    notes: "Section: Programming practices."
+    help: "Use true/false (or TRUE/FALSE) instead of 0/1 for boolean values."
+
+  - id: "union-use"
+    kind: rule
+    title: "Unions require written justification"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "union-use" } }
+    notes: "Section: Programming practices. Waive justified uses with /* cstd-allow: union-use, ... */ or a deviation."
+    help: "Avoid union or document the justification with a cstd-allow comment or deviation."
+
+  - id: "goto-use"
+    kind: rule
+    title: "Use of goto requires written justification"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "goto-use" } }
+    notes: "Section: Programming practices. Waive justified uses (such as single cleanup exit) with /* cstd-allow: goto-use, ... */."
+    help: "Replace goto with structured control flow, or waive with a cstd-allow comment explaining why."
+
+  - id: "do-while"
+    kind: rule
+    title: "do-while loops require written justification"
+    category: warning
+    decidable: true
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "do-while" } }
+    notes: "Section: Programming practices. Waive justified uses with /* cstd-allow: do-while, ... */."
+    help: "Prefer a while or for loop, or document the reason with a cstd-allow comment."
+
+  - id: "magic-number"
+    kind: rule
+    title: "Numeric literals in function bodies should be named constants"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-1106]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "magic-number", allowed: [0, 1] } }
+    notes: "Section: Programming practices. Options: allowed (default [0, 1]). for-loop headers and const/static declarations are exempt."
+    help: "Replace the numeric literal with a named macro, enum value or const variable."
+
+  - id: "file-scope-data"
+    kind: rule
+    title: "File-scope variables are static, extern or const"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-1108]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "file-scope-data" } }
+    notes: "Section: Programming practices."
+    help: "Add static to limit linkage to this translation unit, or document why external linkage is required."
+
+  - id: "non-static-function"
+    kind: rule
+    title: "Non-static function is declared in a scanned header"
+    category: warning
+    decidable: false
+    scope: system
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "non-static-function", exempt: ["main"] } }
+    notes: "Section: Programming practices. Options: exempt (default [main]). Runs only when at least one .h file is scanned."
+    help: "Declare the function in its public header if it is exported, otherwise mark it static."
+
+  - id: "assign-condition"
+    kind: rule
+    title: "No bare assignment as a condition"
+    category: error
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-481]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "assign-condition" } }
+    notes: "Section: Programming practices. Flags bare assignment in if/while/switch/for conditions."
+    help: "Move the assignment out of the condition, or compare explicitly such as (f = fopen(...)) != NULL."
+
+  - id: "chained-assignment"
+    kind: rule
+    title: "No chained assignments (a = b = c)"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "chained-assignment" } }
+    notes: "Section: Programming practices."
+    help: "Assign one variable per statement."
+
+  - id: "embedded-assignment"
+    kind: rule
+    title: "No assignment embedded inside a larger expression or call"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-481]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "embedded-assignment" } }
+    notes: "Section: Programming practices."
+    help: "Split the assignment into its own statement before using the value."
+
+  - id: "parentheses"
+    kind: rule
+    title: "Parenthesise mixed logical, comparison and bitwise operators"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-783]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "parentheses" } }
+    notes: "Section: Programming practices. Requires explicit parentheses when mixing &&, ||, comparisons and bitwise operators."
+    help: "Add parentheses around subexpressions to make precedence explicit, e.g. (a == b) && (c == d)."
+
+  - id: "ternary-parentheses"
+    kind: rule
+    title: "Parenthesise a binary expression before the ternary ? operator"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-783]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "ternary-parentheses" } }
+    notes: "Section: Programming practices."
+    help: "Wrap the condition before '?' in parentheses, e.g. (a == b) ? x : y."
+
+  - id: "multiple-returns"
+    kind: rule
+    title: "Function does not exceed the maximum number of return statements"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "multiple-returns", max: 1 } }
+    notes: "Section: Programming practices. Options: max (maximum return statements per function, default 1)."
+    help: "Store the result in a variable and return once at the end of the function."
+
+  - id: "pointer-check"
+    kind: rule
+    title: "Pointer parameters are checked for validity before use"
+    category: warning
+    decidable: false
+    scope: single-tu
+    coverage: partial
+    cwe: [CWE-476]
+    check: { type: "native", engine: "source", match: { name: "cstd_check", rule: "pointer-check" } }
+    notes: "Section: Programming practices. Checks that each pointer parameter is tested with a NULL comparison, if (p), or assert in the function body."
+    help: "Check each pointer parameter against NULL (or assert its validity) before dereferencing it."

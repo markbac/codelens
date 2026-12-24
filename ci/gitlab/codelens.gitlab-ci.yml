@@ -1,0 +1,44 @@
+# Reusable GitLab CI template for CodeLens.
+#
+# In your .gitlab-ci.yml:
+#
+#   include:
+#     - remote: 'https://raw.githubusercontent.com/markbac/codelens/main/ci/gitlab/codelens.gitlab-ci.yml'
+#
+#   codelens:
+#     extends: .codelens
+#     variables:
+#       CODELENS_CONFIG: config.yaml
+#       CODELENS_BASELINE: baseline.json     # optional, enables --fail-on-breach gating
+#
+# The job writes gl-code-quality-report.json, which GitLab shows in the merge request
+# widget by comparing it with the report from the target branch. Fingerprints contain no
+# line numbers, so unrelated edits do not show up as new findings.
+
+.codelens:
+  image: python:3.12
+  variables:
+    CODELENS_CONFIG: config.yaml
+    CODELENS_BASELINE: ""
+    CODELENS_EXTRA_ARGS: ""
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  cache:
+    key: codelens-pip
+    paths:
+      - .cache/pip
+  before_script:
+    - python -m pip install --upgrade pip
+    - pip install codelens
+  script:
+    # GITLAB_CI=true makes codelens write gl-code-quality-report.json automatically.
+    - |
+      ARGS="--config $CODELENS_CONFIG $CODELENS_EXTRA_ARGS"
+      if [ -n "$CODELENS_BASELINE" ]; then ARGS="$ARGS --baseline $CODELENS_BASELINE --fail-on-breach"; fi
+      codelens analyze $ARGS
+  artifacts:
+    when: always            # keep the report even when the gate fails the job
+    expire_in: 2 weeks
+    reports:
+      codequality: gl-code-quality-report.json
+  # Use allow_failure: true while introducing the gate, then remove it.
+  allow_failure: false

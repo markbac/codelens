@@ -1,0 +1,318 @@
+# Built-in CodeLens standard: Python security.
+#
+# Security checks from ruff's flake8-bandit rules (S) and pylint, each with its CWE. Findings are
+# prompts to review, not proof of a vulnerability. assert (S101) is not reported in test files.
+# Categories are severity, as for the ruff and pylint findings: high is an error, medium a warning.
+#
+# Titles, notes and help are CodeLens's own short summaries; see https://docs.astral.sh/ruff/rules/#flake8-bandit-s for the guideline itself.
+schema_version: 1
+standard:
+  id: python-security
+  name: Python security
+  revision: '1'
+  language: python
+  guideline_text: https://docs.astral.sh/ruff/rules/#flake8-bandit-s
+  categories:
+  - high
+  - medium
+  undeviable_categories: []
+  severity_map:
+    high: error
+    medium: warning
+rules:
+- id: sql-injection
+  kind: rule
+  title: SQL is not built from strings
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Formatting values into SQL lets input change the query.
+  help: Use the driver's parameters (cursor.execute(sql, params)) or a query builder.
+  check:
+    type: import
+  cwe:
+  - CWE-89
+- id: command-injection
+  kind: rule
+  title: Shell commands do not take untrusted input
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: A shell parses its string, so input can add commands.
+  help: Pass an argument list without shell=True; never build a shell string from input.
+  check:
+    type: import
+  cwe:
+  - CWE-78
+- id: subprocess-review
+  kind: rule
+  title: Subprocess calls are reviewed
+  category: medium
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Running programs by partial path or with input in the arguments needs a look.
+  help: Use a full path and validate arguments; deviate with a reason when it is safe.
+  check:
+    type: import
+  cwe:
+  - CWE-78
+- id: code-execution
+  kind: rule
+  title: eval and exec are not used on input
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: eval and exec run whatever code the string holds.
+  help: Use ast.literal_eval for literals, or a dispatch table.
+  check:
+    type: import
+  cwe:
+  - CWE-95
+- id: deserialization
+  kind: rule
+  title: Untrusted data is not unpickled or loaded as YAML objects
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: pickle, marshal and yaml.load can run code while loading.
+  help: Use json, or yaml.safe_load; only unpickle data you wrote yourself.
+  check:
+    type: import
+  cwe:
+  - CWE-502
+- id: weak-crypto
+  kind: rule
+  title: No weak hashes or ciphers for security
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: MD5, SHA-1, DES and ECB mode are broken for security use.
+  help: Use hashlib.sha256 or better, AES-GCM, and pass usedforsecurity=False for non-security hashes.
+  check:
+    type: import
+  cwe:
+  - CWE-327
+- id: insecure-random
+  kind: rule
+  title: Secrets come from the secrets module
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: random is predictable and must not make tokens, passwords or keys.
+  help: Use secrets.token_hex, secrets.choice or os.urandom.
+  check:
+    type: import
+  cwe:
+  - CWE-330
+- id: hardcoded-secrets
+  kind: rule
+  title: No passwords or keys in source
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Credentials in source end up in every copy of the repository.
+  help: Read them from the environment or a secret store.
+  check:
+    type: import
+  cwe:
+  - CWE-798
+- id: tls-verification
+  kind: rule
+  title: TLS certificates are verified
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Turning verification off allows a man in the middle.
+  help: Keep verify=True and modern protocol versions; pin a CA bundle if needed.
+  check:
+    type: import
+  cwe:
+  - CWE-295
+- id: temp-files
+  kind: rule
+  title: Temporary files are created safely
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Fixed paths in /tmp and mktemp race with other users.
+  help: Use tempfile.NamedTemporaryFile, mkstemp or TemporaryDirectory.
+  check:
+    type: import
+  cwe:
+  - CWE-377
+- id: xml-parsing
+  kind: rule
+  title: XML from outside is parsed safely
+  category: medium
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: The standard XML parsers can be attacked with entity expansion.
+  help: Use defusedxml for untrusted XML.
+  check:
+    type: import
+  cwe:
+  - CWE-611
+- id: archive-extraction
+  kind: rule
+  title: Archives are extracted with path checks
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: tarfile.extractall can write outside the target folder.
+  help: Use extractall(filter='data') (Python 3.12+) or check each member's path.
+  check:
+    type: import
+  cwe:
+  - CWE-22
+- id: file-permissions
+  kind: rule
+  title: Files are not made world-writable
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Permissive modes let other users change files.
+  help: Use the narrowest mode, such as 0o600 or 0o644.
+  check:
+    type: import
+  cwe:
+  - CWE-732
+- id: template-escaping
+  kind: rule
+  title: Templates escape their output
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Without autoescape, values in HTML templates can inject script.
+  help: Create jinja2 Environments with autoescape=True (or select_autoescape()).
+  check:
+    type: import
+  cwe:
+  - CWE-79
+- id: debug-mode
+  kind: rule
+  title: Debug servers are not left on
+  category: high
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Flask's debugger runs code typed into the browser.
+  help: Never pass debug=True in deployed code; read it from configuration.
+  check:
+    type: import
+  cwe:
+  - CWE-489
+- id: network-binding
+  kind: rule
+  title: Servers do not bind every interface by default
+  category: medium
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Binding 0.0.0.0 exposes the service on every network the host is on.
+  help: Bind localhost by default and make the address configurable.
+  check:
+    type: import
+  cwe:
+  - CWE-605
+- id: request-timeouts
+  kind: rule
+  title: Network requests have a timeout
+  category: medium
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: A request without a timeout can hang forever.
+  help: Pass timeout= to every requests call.
+  check:
+    type: import
+  cwe:
+  - CWE-400
+- id: swallowed-exceptions
+  kind: rule
+  title: Exceptions are not silently ignored
+  category: medium
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: try/except/pass hides failures, including security ones.
+  help: Log or handle the exception, or catch only the one you expect.
+  check:
+    type: import
+  cwe:
+  - CWE-703
+- id: assert-checks
+  kind: rule
+  title: assert is not used for runtime checks
+  category: medium
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: asserts are removed under python -O, so they cannot guard anything. Test files are not reported.
+  help: Raise an exception for checks that must always run.
+  check:
+    type: import
+  cwe:
+  - CWE-703
+tool_map:
+  ruff:
+    S608: sql-injection
+    S602: command-injection
+    S604: command-injection
+    S605: command-injection
+    S609: command-injection
+    S603: subprocess-review
+    S607: subprocess-review
+    S102: code-execution
+    S307: code-execution
+    S301: deserialization
+    S302: deserialization
+    S506: deserialization
+    S303: weak-crypto
+    S304: weak-crypto
+    S305: weak-crypto
+    S324: weak-crypto
+    S311: insecure-random
+    S105: hardcoded-secrets
+    S106: hardcoded-secrets
+    S107: hardcoded-secrets
+    S501: tls-verification
+    S502: tls-verification
+    S503: tls-verification
+    S504: tls-verification
+    S507: tls-verification
+    S108: temp-files
+    S306: temp-files
+    S313: xml-parsing
+    S314: xml-parsing
+    S315: xml-parsing
+    S316: xml-parsing
+    S317: xml-parsing
+    S318: xml-parsing
+    S319: xml-parsing
+    S202: archive-extraction
+    S103: file-permissions
+    S701: template-escaping
+    S702: template-escaping
+    S201: debug-mode
+    S104: network-binding
+    S113: request-timeouts
+    S110: swallowed-exceptions
+    S112: swallowed-exceptions
+    S101: assert-checks
+  pylint:
+    W0122: code-execution
+    W0123: code-execution

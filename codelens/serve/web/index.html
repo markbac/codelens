@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-app-type="tool">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>codelens</title>
+  <meta name="description" content="Run codelens on your firmware projects and read the reports, on this computer.">
+  <meta name="nt-app-version" content="">
+  <meta name="nt-app-date" content="">
+  <meta name="nt-app-help" content="#nav-help">
+  <link rel="icon" type="image/svg+xml" href="/nt/nt-icon.svg">
+  <link rel="stylesheet" href="/nt/nt.css">
+  <script src="/nt/nt.js"></script>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body class="nt-shell-page">
+  <header class="nt-top">
+    <div class="nt-header">
+      <a class="nt-brand" href="#run">
+        <span class="nt-app-logo fw-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M8 8.5h5M8 11h5M8 13.5h3"/></svg></span>
+        <span class="nt-brand-app">codelens</span>
+      </a>
+      <span class="nt-muted workspace" id="workspace"></span>
+      <div class="nt-spacer"></div>
+      <span class="nt-pill nt-pill-accent running-pill" id="running-pill" hidden>Running</span>
+      <div class="nt-actions">
+        <button type="button" class="nt-icon-btn" data-nt-appearance aria-label="Appearance" title="Appearance">◐</button>
+        <button type="button" class="nt-icon-btn nt-suite-mark" data-nt-about aria-label="About" title="About"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 25V7l5.1 5.6M23.5 7v18l-5.1-5.6"/><circle cx="16" cy="16" r="3.4"/><ellipse cx="16" cy="16" rx="13.4" ry="5" transform="rotate(-24 16 16)" stroke="var(--nt-accent)" stroke-width="1.8"/></svg></button>
+      </div>
+    </div>
+    <nav class="nt-nav" aria-label="Pages">
+      <a href="#run" aria-current="page">Run</a>
+      <a href="#runs">Runs</a>
+      <a href="#compare">Compare</a>
+      <a href="#history">History</a>
+      <a href="#config">Config</a>
+      <a href="#help" id="nav-help">Help</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Run -->
+    <section class="page" id="page-run" aria-labelledby="run-title">
+      <h1 id="run-title">Run codelens</h1>
+      <p class="nt-muted" id="no-configs" hidden>No codelens config was found in this folder. Make one with
+        <code class="nt-mono">codelens init</code>, then start <code class="nt-mono">codelens serve</code> again, or start it with
+        <code class="nt-mono">--config path/to/config.yaml</code>.</p>
+      <form class="nt-card run-form" id="run-form">
+        <div class="nt-field">
+          <label for="run-config">Project config</label>
+          <select class="nt-select" id="run-config"></select>
+        </div>
+        <fieldset class="commands">
+          <legend>What to run</legend>
+          <div class="command-list" id="command-list"></div>
+        </fieldset>
+        <div class="record" id="record-row">
+          <label class="nt-check"><input type="checkbox" id="run-record"> Keep in history (for trends and the ratchet)</label>
+          <div class="nt-field">
+            <label for="run-label">Name for this run <span class="nt-muted">(optional)</span></label>
+            <input class="nt-input" id="run-label" maxlength="80" placeholder="v2.3 release" disabled>
+          </div>
+        </div>
+        <div class="nt-toolbar">
+          <button type="submit" class="nt-btn nt-btn-primary" id="run-start">Start</button>
+          <span class="nt-muted" id="run-busy" hidden>Another run is going: wait for it, or stop it below.</span>
+        </div>
+      </form>
+
+      <section class="nt-card live" id="live" hidden aria-labelledby="live-title">
+        <div class="live-head">
+          <h2 id="live-title">Run</h2>
+          <span class="nt-pill" id="live-state" role="status">Running</span>
+          <div class="nt-spacer"></div>
+          <span class="live-links" id="live-links"></span>
+          <button type="button" class="nt-btn" id="live-stop">Stop</button>
+        </div>
+        <pre class="log" id="live-log" tabindex="0" aria-label="Output"></pre>
+      </section>
+    </section>
+
+    <!-- Runs -->
+    <section class="page" id="page-runs" aria-labelledby="runs-title" hidden>
+      <h1 id="runs-title">Runs</h1>
+      <p class="nt-muted">Every run started here, newest first. Each keeps its own report, log and findings
+        in <code class="nt-mono">output/serve/runs/</code>, so earlier reports stay readable. Tick two to compare them.</p>
+      <div class="nt-toolbar">
+        <button type="button" class="nt-btn" id="runs-compare" disabled>Compare the two ticked</button>
+        <button type="button" class="nt-btn" id="runs-refresh">Refresh</button>
+      </div>
+      <div class="nt-table-wrap">
+        <table class="nt-table nt-table-stack" id="runs-table">
+          <thead><tr><th scope="col"><span class="nt-sr">Pick</span></th><th scope="col">Started</th><th scope="col">What</th>
+            <th scope="col">Config</th><th scope="col">Result</th><th scope="col" class="nt-num">Took</th><th scope="col">Files</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="nt-muted empty" id="runs-empty" hidden>No runs yet. Start one on the Run page.</p>
+    </section>
+
+    <!-- Compare -->
+    <section class="page" id="page-compare" aria-labelledby="compare-title" hidden>
+      <h1 id="compare-title">Compare two runs</h1>
+      <p class="nt-muted">What got better or worse between two runs: new, fixed and worsened findings, and
+        flash and RAM, as <code class="nt-mono">codelens compare</code> and the pull-request check report it.</p>
+      <form class="nt-card compare-form" id="compare-form">
+        <div class="nt-field">
+          <label for="compare-base">Earlier run</label>
+          <select class="nt-select" id="compare-base"></select>
+        </div>
+        <div class="nt-field">
+          <label for="compare-current">Later run</label>
+          <select class="nt-select" id="compare-current"></select>
+        </div>
+        <div class="nt-toolbar">
+          <button type="submit" class="nt-btn nt-btn-primary">Compare</button>
+          <span class="nt-muted" id="compare-none" hidden>Compare needs two Report or Analyse only runs.</span>
+        </div>
+      </form>
+      <section class="nt-card" id="compare-result" hidden aria-labelledby="compare-result-title">
+        <h2 id="compare-result-title">Result</h2>
+        <div class="md" id="compare-text"></div>
+      </section>
+    </section>
+
+    <!-- History -->
+    <section class="page" id="page-history" aria-labelledby="history-title" hidden>
+      <h1 id="history-title">History</h1>
+      <p class="nt-muted">Runs kept in the project's run history (<code class="nt-mono">output.db_path</code>):
+        those started with <em>Keep in history</em> here, or with <code class="nt-mono">--record-run</code> on the command line or in CI.</p>
+      <div class="nt-field narrow">
+        <label for="history-config">Project config</label>
+        <select class="nt-select" id="history-config"></select>
+      </div>
+      <div class="nt-card chart-card" id="history-chart-card" hidden>
+        <h2>Findings over time</h2>
+        <svg id="history-chart" class="history-chart" role="img" aria-label="Findings per run"></svg>
+      </div>
+      <div class="nt-table-wrap">
+        <table class="nt-table nt-table-stack" id="history-table">
+          <thead><tr><th scope="col">When</th><th scope="col">Name</th><th scope="col">Commit</th>
+            <th scope="col" class="nt-num">Findings</th><th scope="col" class="nt-num">Change</th>
+            <th scope="col" class="nt-num">Layer violations</th><th scope="col" class="nt-num">Avg complexity</th>
+            <th scope="col" class="nt-num">Functions</th><th scope="col" class="nt-num">Flash</th><th scope="col" class="nt-num">RAM</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="nt-muted empty" id="history-empty" hidden></p>
+    </section>
+
+    <!-- Config -->
+    <section class="page" id="page-config" aria-labelledby="config-title" hidden>
+      <h1 id="config-title">Config</h1>
+      <p class="nt-muted">The project's <code class="nt-mono">config.yaml</code>. <b>Check</b> tells you whether codelens
+        can read it; <b>Save</b> checks it first and keeps the old copy as <code class="nt-mono">.bak</code>.
+        Every setting is described in the guide's reference.</p>
+      <div class="nt-toolbar">
+        <div class="nt-field narrow">
+          <label for="config-path">Project config</label>
+          <select class="nt-select" id="config-path"></select>
+        </div>
+        <div class="nt-spacer"></div>
+        <button type="button" class="nt-btn" id="config-reload">Reload</button>
+        <button type="button" class="nt-btn" id="config-check">Check</button>
+        <button type="button" class="nt-btn nt-btn-primary" id="config-save">Save</button>
+      </div>
+      <p class="config-status" id="config-status" role="status"></p>
+      <textarea class="nt-textarea config-text" id="config-text" spellcheck="false" aria-label="config.yaml"></textarea>
+    </section>
+
+    <!-- Help -->
+    <section class="page help" id="page-help" aria-labelledby="help-title" hidden>
+      <h1 id="help-title">Help</h1>
+      <div class="nt-card">
+        <h2>What this page is</h2>
+        <p>A front end to the codelens command line, on this computer only. Each run starts the same command you
+          would type, from the folder <code class="nt-mono">codelens serve</code> was started in, so results match the
+          command line and CI. One run goes at a time.</p>
+        <h2>Run</h2>
+        <ul>
+          <li><b>Report</b>: the whole analysis and the HTML report. Open it from the run when it finishes.</li>
+          <li><b>Analyse only</b>: the same findings, faster, without the HTML report.</li>
+          <li><b>Standards</b>: the compliance matrix for the standards enabled in the config.</li>
+          <li><b>SBOM</b> and <b>CBOM</b>: CycloneDX bills of materials.</li>
+          <li><b>Check setup</b>: what is missing (libclang, compiler, project files) and how to fix it.</li>
+          <li><b>Keep in history</b> stores the run's summary in the project's run history, for the History page
+            and the ratchet (<code class="nt-mono">--record-run</code>).</li>
+        </ul>
+        <h2>Runs and Compare</h2>
+        <p>Every run keeps its files in <code class="nt-mono">output/serve/runs/&lt;when&gt;-&lt;what&gt;/</code>:
+          the report, the log, the findings and the summary. Delete a folder there to forget a run. Compare uses the
+          findings of two Report or Analyse only runs.</p>
+        <h2>Config</h2>
+        <p>Edits the project's config. Relative paths in it are read from the config's own folder; output paths from
+          the folder codelens runs in.</p>
+        <h2>Keyboard</h2>
+        <p>Tab moves through the page; Esc closes panels. The report has its own help: its Metrics reference.</p>
+        <h2>Safety</h2>
+        <p>The page listens on 127.0.0.1 only and accepts changes only from itself. It loads nothing from other
+          sites. Stop it with Ctrl+C where it was started.</p>
+      </div>
+    </section>
+  </main>
+  <template id="nt-about-more">
+    <ul>
+      <li>Folder: <span data-workspace></span></li>
+      <li>Runs are kept in output/serve/runs/ in that folder.</li>
+      <li>On this computer only (127.0.0.1); loads nothing from other sites.</li>
+    </ul>
+  </template>
+  <script src="/app.js"></script>
+</body>
+</html>

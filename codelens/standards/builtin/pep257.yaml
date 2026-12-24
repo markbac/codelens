@@ -1,0 +1,112 @@
+# Built-in CodeLens standard: PEP 257: Docstring Conventions.
+#
+# Docstring presence and shape from PEP 257, run by ruff's pydocstyle rules (pep257 convention)
+# and pylint. Not for use with google-python, which needs the google convention.
+#
+# Titles, notes and help are CodeLens's own short summaries; see https://peps.python.org/pep-0257/ for the guideline itself.
+schema_version: 1
+standard:
+  id: pep257
+  name: 'PEP 257: Docstring Conventions'
+  revision: '1'
+  language: python
+  guideline_text: https://peps.python.org/pep-0257/
+  categories:
+  - required
+  - advisory
+  undeviable_categories: []
+  severity_map:
+    required: warning
+    advisory: note
+rules:
+- id: docstring-present
+  kind: rule
+  title: Public modules, classes and functions have docstrings
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Every public module, class, function and method is documented; magic methods and __init__ included.
+  help: Add a docstring that says what it does, or make the name private if it is not meant to be used.
+  check:
+    type: import
+- id: triple-double-quotes
+  kind: rule
+  title: Docstrings use triple double quotes
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Always """; use r""" if the docstring contains backslashes.
+  help: Change the quotes.
+  check:
+    type: import
+- id: summary-line
+  kind: rule
+  title: Docstrings start with a one-line summary
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: A short imperative summary ending in a period, a blank line before any further text, no padding.
+  help: Rewrite the first line as one sentence (Return ..., not Returns ...) and add a blank line after it.
+  check:
+    type: import
+- id: blank-lines
+  kind: rule
+  title: No blank lines around the docstring except where PEP 257 asks
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: No blank line before a function docstring or after it; one after a class docstring.
+  help: Remove or add the blank lines.
+  check:
+    type: import
+- id: indentation
+  kind: rule
+  title: Docstrings are indented like their code
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Docstring lines use spaces and line up with the opening quotes.
+  help: Re-indent the docstring.
+  check:
+    type: import
+- id: empty-docstring
+  kind: rule
+  title: Docstrings are not empty
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: An empty docstring documents nothing and hides the missing-docstring finding.
+  help: Write the docstring or remove it.
+  check:
+    type: import
+tool_map:
+  ruff:
+    D10*: docstring-present
+    D300: triple-double-quotes
+    D301: triple-double-quotes
+    D200: summary-line
+    D205: summary-line
+    D209: summary-line
+    D210: summary-line
+    D400: summary-line
+    D401: summary-line
+    D403: summary-line
+    D201: blank-lines
+    D202: blank-lines
+    D204: blank-lines
+    D211: blank-lines
+    D206: indentation
+    D207: indentation
+    D208: indentation
+    D419: empty-docstring
+  pylint:
+    C0114: docstring-present
+    C0115: docstring-present
+    C0116: docstring-present
+    C0112: empty-docstring

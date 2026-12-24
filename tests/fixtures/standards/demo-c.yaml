@@ -1,0 +1,121 @@
+# A made-up C coding standard for CodeLens's own tests. It has the features the licensed rule sets
+# have (mandatory, required and advisory categories, an undeviable category, system-scope and
+# undecidable rules, imports through a tool_map, manual guidelines) without any of their content,
+# so the general machinery is tested without them. Not a real standard.
+schema_version: 1
+standard:
+  id: demo-c
+  name: Demo C
+  revision: "1"
+  language: c
+  guideline_text: user-supplied
+  categories: [mandatory, required, advisory]
+  undeviable_categories: [mandatory]
+  severity_map: { mandatory: error, required: warning, advisory: note }
+
+rules:
+  - id: "goto"
+    kind: rule
+    title: "Avoid goto"
+    category: advisory
+    decidable: true
+    scope: single-tu
+    cwe: [CWE-1119]
+    check: { type: "native", engine: "ast", match: { cursor: "GOTO_STMT" } }
+
+  - id: "heap"
+    kind: rule
+    title: "No heap allocation"
+    category: required
+    decidable: true
+    scope: single-tu
+    check: { type: "native", engine: "ast", match: { cursor: "CALL_EXPR", callee_in: ["malloc", "calloc", "realloc", "free", "aligned_alloc"] } }
+
+  - id: "stdio"
+    kind: rule
+    title: "No stdio calls"
+    category: required
+    decidable: true
+    scope: single-tu
+    check: { type: "native", engine: "ast", match: { cursor: "CALL_EXPR", callee_in: ["printf", "fprintf", "sprintf", "snprintf", "puts", "putchar", "fopen", "fclose", "fgets", "scanf"] } }
+
+  - id: "atoi"
+    kind: rule
+    title: "No atoi family"
+    category: required
+    decidable: true
+    scope: single-tu
+    check: { type: "native", engine: "ast", match: { cursor: "CALL_EXPR", callee_in: ["atof", "atoi", "atol", "atoll"] } }
+
+  - id: "recursion"
+    kind: rule
+    title: "No recursion"
+    category: required
+    decidable: false
+    scope: system
+    check: { type: "native", engine: "callgraph", match: { cycle: true } }
+
+  - id: "braces"
+    kind: rule
+    title: "Bodies in braces"
+    category: required
+    decidable: true
+    scope: single-tu
+    check: { type: "native", engine: "compound_body" }
+
+  - id: "uninit"
+    kind: rule
+    title: "Read nothing before it is set"
+    category: mandatory
+    decidable: false
+    scope: system
+    cwe: [CWE-457]
+    check:
+      - { type: "native", engine: "diagnostic", match: { option: ["uninitialized", "sometimes-uninitialized", "conditional-uninitialized"] } }
+      - { type: "import" }
+    coverage: partial
+
+  - id: "const-param"
+    kind: rule
+    title: "Pointer parameters const where they can be"
+    category: advisory
+    decidable: false
+    scope: system
+    check: { type: "import" }
+
+  - id: "compiles"
+    kind: rule
+    title: "Compiles without errors"
+    category: required
+    decidable: true
+    scope: single-tu
+    check: { type: "native", engine: "diagnostic", match: { pattern: ".", severity: "error" } }
+    coverage: partial
+
+  - id: "use-result"
+    kind: rule
+    title: "Use or discard a call's result"
+    category: required
+    decidable: true
+    scope: single-tu
+    cwe: [CWE-252]
+    check: { type: "native", engine: "detector", match: { name: "unused_call_result" } }
+
+  - id: "review"
+    kind: directive
+    title: "Reviewed by a person"
+    category: required
+    decidable: false
+    scope: system
+    check: { type: "manual" }
+
+tool_map:
+  cppcheck:
+    uninitvar: uninit
+    uninitdata: uninit
+    demo-goto: goto
+    demo-review: review
+  clang-tidy:
+    readability-non-const-parameter: const-param
+    bugprone-unused-return-value: use-result
+    misc-no-recursion: recursion

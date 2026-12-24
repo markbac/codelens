@@ -1,0 +1,217 @@
+name: CodeLens CI Pipeline
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: ['**/*.md', 'LICENSE']
+  # Every pull request runs the workflow, so the required "CI passed" check always reports.
+  # A pull request that changes only Markdown or LICENSE skips the jobs below (see `changes`).
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
+          if echo "$changed" | grep -qvE '(\.md$|^LICENSE$)'; then code=true; else code=false; fi
+          echo "Changed files:"; echo "$changed"; echo "code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  quality:
+    name: Lint and type check
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Ruff
+        run: ruff check .
+      - name: Mypy (modules listed in pyproject.toml are a baseline to shrink)
+        run: mypy
+
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # No macOS runners (cost). Windows (2x minutes on private repos) runs on pushes to main only.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        python-version: ["3.14"]
+    env:
+      # Parser tests must run here: a missing libclang or compiler fails, a skip fails the job.
+      CODELENS_REQUIRE_LIBCLANG: "1"
+      CODELENS_FAIL_ON_SKIP: "1"
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Dependencies & Editable Package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,python]"
+          pip install -e packages/py-doc2slides
+          pip install -e packages/py-doclint
+
+      - name: Run Pytest Test Suite
+        shell: bash
+        run: |
+          set -o pipefail
+          pytest -rs -rfE --tb=short --cov --cov-report=term --cov-report=xml 2>&1 | tee pytest.log
+
+      - name: Show failures as annotations
+        if: failure()
+        shell: bash
+        run: |
+          # one annotation holding every failure (GitHub shows only ten annotations per step)
+          msgs=$(grep -E '^(FAILED|ERROR) ' pytest.log | cut -c1-230 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=pytest failures::${msgs:0:3800}"
+          detail=$(grep -E '^E  ' pytest.log | cut -c1-260 | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=pytest detail::${detail:0:3800}"
+
+      - name: Upload coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+
+  package:
+    name: Wheel install and fixture run
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Build wheel and sdist
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Install the wheel into a clean venv and run it
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
+          cd tests/fixtures/action_project
+          "$RUNNER_TEMP/venv/bin/codelens" --help
+          "$RUNNER_TEMP/venv/bin/codelens" export --config config.yaml
+          test -s output/exports/codelens_results.json
+
+  action:
+    name: Composite action on a fixture project
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          working-directory: tests/fixtures/action_project
+          upload-report: "true"
+
+  # The same action on a repository with only Python: no libclang, ruff findings, SARIF written
+  action-python:
+    name: Composite action on a Python-only project
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # outside this checkout, as a repository of its own: inside it, CodeLens's own ruff
+      # settings (which exclude tests/fixtures) would apply to the fixture
+      - name: Copy the fixture out of the checkout
+        shell: bash
+        run: cp -r tests/fixtures/python_pkg "$RUNNER_TEMP/python-only"
+      - uses: ./
+        with:
+          working-directory: ${{ runner.temp }}/python-only
+          config: codelens-ci.yaml
+          extra-args: "--sarif codelens.sarif"
+      - name: Check the SARIF
+        shell: bash
+        run: python -c "import json, os; r = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'python-only', 'codelens.sarif')))['runs'][0]['results']; assert r, 'no results'; print(len(r), 'results')"
+
+  # CodeLens analysing its own code. Report only: findings go to GitHub code scanning, and this
+  # job is not part of "CI passed", so it never fails the build (forks cannot upload, which is fine).
+  self:
+    name: CodeLens on itself
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[python]"
+      - name: Analyse CodeLens
+        continue-on-error: true
+        run: python -m codelens analyze --config ci/codelens-self.yaml --sarif codelens-self/codelens.sarif
+      - name: Upload SARIF to code scanning
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: codelens-self/codelens.sarif
+          category: codelens-self
+
+  # The one check branch protection requires: passes when every job above passed, or was
+  # skipped because the pull request changes only docs; fails if any failed or was cancelled.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [changes, quality, test, package, action, action-python]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        shell: bash
+        run: |
+          echo '${{ toJSON(needs) }}'
+          if echo '${{ toJSON(needs.*.result) }}' | grep -qE '"(failure|cancelled)"'; then
+            echo "::error::a required job failed or was cancelled"; exit 1
+          fi
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "::error::change detection did not succeed"; exit 1
+          fi

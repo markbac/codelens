@@ -1,0 +1,14 @@
+- id: codelens
+  name: CodeLens Embedded C Quality Check
+  description: Static analysis, architecture metrics, and baseline gating for embedded C
+  entry: codelens analyze --fail-on-breach
+  language: python
+  types: [c, header]
+  pass_filenames: false
+- id: fwlens   # old name, kept so existing .pre-commit-config.yaml files keep working
+  name: CodeLens Embedded C Quality Check (old id fwlens)
+  description: Static analysis, architecture metrics, and baseline gating for embedded C
+  entry: codelens analyze --fail-on-breach
+  language: python
+  types: [c, header]
+  pass_filenames: false

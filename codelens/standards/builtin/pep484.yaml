@@ -1,0 +1,103 @@
+# Built-in CodeLens standard: PEP 484: Type Hints.
+#
+# Annotation coverage and annotation style. ruff and pylint do not check that the types are
+# right: that is a type checker's job (mypy, pyright), so it is a manual rule here.
+#
+# Titles, notes and help are CodeLens's own short summaries; see https://peps.python.org/pep-0484/ for the guideline itself.
+schema_version: 1
+standard:
+  id: pep484
+  name: 'PEP 484: Type Hints'
+  revision: '1'
+  language: python
+  guideline_text: https://peps.python.org/pep-0484/
+  categories:
+  - required
+  - advisory
+  undeviable_categories: []
+  severity_map:
+    required: warning
+    advisory: note
+rules:
+- id: public-annotations
+  kind: rule
+  title: Public functions annotate their arguments and return type
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Annotated public interfaces let type checkers and readers see what a function takes and returns.
+  help: Add annotations to every argument and the return type (-> None for procedures).
+  check:
+    type: import
+- id: private-annotations
+  kind: rule
+  title: Private functions annotate their return type
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Private helpers benefit from annotations too, but the cost is lower if they are missing.
+  help: Add a return annotation.
+  check:
+    type: import
+- id: any-usage
+  kind: rule
+  title: Any is not used where a precise type exists
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: Any switches type checking off for that value.
+  help: Use a precise type, a TypeVar, object or a Protocol.
+  check:
+    type: import
+- id: implicit-optional
+  kind: rule
+  title: A None default is declared Optional
+  category: required
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: 'PEP 484 no longer treats x: int = None as Optional[int]; type checkers reject it.'
+  help: 'Write x: int | None = None (or Optional[int]).'
+  check:
+    type: import
+- id: modern-syntax
+  kind: rule
+  title: Annotations use the built-in generic and union syntax
+  category: advisory
+  decidable: true
+  scope: single-tu
+  coverage: partial
+  notes: list[int] and int | None (PEP 585, 604) replace typing.List and Optional on supported Python versions.
+  help: Run ruff check --select UP --fix, with target-version set to the oldest Python you support.
+  check:
+    type: import
+- id: type-checking
+  kind: rule
+  title: The annotations are checked by a type checker
+  category: required
+  decidable: false
+  scope: single-tu
+  coverage: partial
+  notes: ruff and pylint check that annotations exist, not that they are right.
+  help: Run mypy or pyright in CI and record the result as the evidence for this rule.
+  check:
+    type: manual
+tool_map:
+  ruff:
+    ANN001: public-annotations
+    ANN002: public-annotations
+    ANN003: public-annotations
+    ANN201: public-annotations
+    ANN204: public-annotations
+    ANN205: public-annotations
+    ANN206: public-annotations
+    ANN202: private-annotations
+    ANN401: any-usage
+    RUF013: implicit-optional
+    UP006: modern-syntax
+    UP007: modern-syntax
+    UP035: modern-syntax
+    UP037: modern-syntax

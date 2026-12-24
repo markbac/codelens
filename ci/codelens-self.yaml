@@ -1,0 +1,9 @@
+# CodeLens analysing its own Python code (the "CodeLens on itself" job in .github/workflows/ci.yml).
+# Report only: the job uploads the SARIF to GitHub code scanning and never fails the build.
+project:
+  source_dir: ../codelens
+  languages: [python]
+output:
+  reports_dir: codelens-self/reports
+  exports_dir: codelens-self/exports
+  cache_dir: codelens-self/.cache
