@@ -35,6 +35,8 @@
    pip install codelens         # or from a package index
    ```
 
+   **With the other dev tools:** [devtools-installer](https://github.com/markbac/devtools-installer) installs and updates CodeLens on a Windows dev PC, in WSL or in a Windows folder, together with groma, techwright and the rest. Running it again updates everything.
+
 libclang is located in this order: `tool.libclang_path` (an explicit path that does not exist is an error), then `LIBCLANG_PATH`, then the bundled wheel library.
 
 For hosts without an LLVM install, CodeLens finds system headers by asking your C compiler (`arm-none-eabi-gcc` for ARM targets, `gcc`/`cc`/`clang` for `tool.target: native`). Set `tool.system_include_dirs` to override.
