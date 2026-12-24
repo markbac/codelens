@@ -65,7 +65,8 @@ GitLab Code Quality and the report as rule findings such as `ruff:B006` or `pyli
   SARIF. ruff's security codes carry their CWE.
 - **Both tools.** When ruff and pylint report the same check at the same line, only the
   `python.prefer` tool's copy (default ruff) is kept.
-- **pylint is optional** because of its GPL-2 licence: `pip install codelens[python]` adds it,
+- **pylint is optional** because of its GPL-2 licence:
+  `pip install "codelens[python] @ git+https://github.com/markbac/codelens@v0.31.0"` adds it,
   and CodeLens only ever runs it as a separate process. ruff comes with CodeLens.
 - **Cache.** Results are cached by file contents, tool versions and settings, so an unchanged
   tree runs neither tool.
@@ -107,7 +108,7 @@ The GitHub Action and the GitLab template work on a Python-only repository as th
 # GitHub
 - uses: actions/checkout@v4
   with: { fetch-depth: 0 }
-- uses: markbac/codelens@v0.30.0   # a tag or sha pins the version you run
+- uses: markbac/codelens@v0.31.0   # a tag or sha pins the version you run
   with:
     config: config.yaml
     baseline: baseline.json
