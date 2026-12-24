@@ -661,7 +661,7 @@ def _handle_baseline(model, config, *, baseline_path, fail_on_breach,
     )
     from codelens.output.console import print_baseline_summary
 
-    breaches = compute_breaches(model, config)
+    breaches = all_breaches = compute_breaches(model, config)
     ratchet_failed = _handle_history(model, config, breaches, record_run, run_label, ratchet)
     from codelens.diffmode import detect_base
     if detect_base(changed_since):
@@ -680,11 +680,16 @@ def _handle_baseline(model, config, *, baseline_path, fail_on_breach,
     _emit_gitlab_report(breaches, gitlab_codequality)
     _emit_gitlab_sast(model, breaches, gitlab_sast)
     if sarif_path:
+        from codelens.identity import MatchResult
         from codelens.output.sarif import SarifComparison
         comparison = None
         if result is not None and Path(baseline_path).exists():
             # Resolved findings are left out: GitHub code scanning does not use baselineState, so could show them as open
-            comparison = SarifComparison(result, "baseline", Path(baseline_path).as_posix())
+            compared = result
+            if breaches is not all_breaches:     # diff mode: what is outside the diff is not resolved
+                full = classify_against_baseline(all_breaches, load_baseline(Path(baseline_path)), match=config.match)
+                compared = MatchResult(result.matches, full.resolved)
+            comparison = SarifComparison(compared, "baseline", Path(baseline_path).as_posix())
         _emit_sarif(model, config, sarif_path, breaches, comparison)
     _emit_ci_reports(breaches, model, junit_path, markdown_summary)
     if findings_json:
@@ -1090,6 +1095,9 @@ def _compare_options(f):
                      help="Findings file for the current checkout. Without it the analysis is run now."),
         click.option("--markdown", "markdown_path", default=None, type=click.Path(),
                      help="Also write the Markdown comment to this file."),
+        click.option("--sarif", "sarif_path", default=None, type=click.Path(),
+                     help="Also write SARIF 2.1.0 with baselineState, including resolved findings, for review "
+                          "tools that read it. Not for GitHub code scanning. Cannot be combined with --current."),
         click.option("--max-items", default=None, type=int, help="Rows listed per table (default 20)."),
         click.option("--uncertain-gates/--no-uncertain-gates", default=None,
                      help="Also fail on loosely matched findings, not only on worse ones."),
@@ -1218,7 +1226,6 @@ def _status_text(comparison) -> str:
 
 @cli.command(name="compare")
 @_compare_options
-@_sarif_option
 def compare_cmd(config_path, base_path, base_ref, current_path, markdown_path, max_items,
                 uncertain_gates, fail_on_new, max_flash_growth, max_ram_growth, report_url, base_label, sarif_path):
     """Compare current findings with a reference (target branch) and print the Markdown summary."""
@@ -1234,7 +1241,6 @@ def compare_cmd(config_path, base_path, base_ref, current_path, markdown_path, m
 
 @cli.command(name="pr-comment")
 @_compare_options
-@_sarif_option
 @click.option("--post", "post_to", type=click.Choice(["auto", "github", "gitlab", "none"]), default="auto",
               show_default=True, help="Where to post the comment. auto picks from the CI environment.")
 @click.option("--dry-run", is_flag=True, default=False, help="Print the Markdown, post nothing.")

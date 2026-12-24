@@ -60,6 +60,27 @@ def test_analyze_writes_states_only_when_a_baseline_was_compared(tmp_path, monke
     assert validate(out)["runs"][0]["properties"]["codelens"]["comparison"]["resolved"] > 0
 
 
+def commit_all(tmp_path, *more):
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "one"], *more):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_diff_mode_does_not_count_findings_outside_the_diff_as_resolved(tmp_path, monkeypatch):
+    project(tmp_path)
+    (tmp_path / "src" / "b.c").write_text(branches("other", 20, "c"))
+    invoke(monkeypatch, tmp_path, "analyze", "--baseline", "b.json", "--update-baseline", "--accept-all")
+    commit_all(tmp_path)
+    with open(tmp_path / "src" / "b.c", "a") as f:
+        f.write("int tiny(void) { return 0; }\n")
+    invoke(monkeypatch, tmp_path, "analyze", "--baseline", "b.json", "--changed-since", "HEAD", "--sarif", "o.sarif")
+    sarif_run = validate(tmp_path / "o.sarif")["runs"][0]
+    files = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in sarif_run["results"]}
+    assert files == {"src/b.c"}
+    assert sarif_run["properties"]["codelens"]["comparison"]["resolved"] == 0
+
+
 # --- compare and pr-comment ---------------------------------------------------------
 
 FILES = {"c": "a.c", "cpp": "a.cpp", "python": "a.py"}
@@ -173,10 +194,14 @@ def test_pr_comment_writes_sarif(tmp_path, monkeypatch):
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 def test_compare_against_a_revision(tmp_path, monkeypatch):
     project(tmp_path)
-    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "one"], ["branch", "reference"]):
-        subprocess.run([*git, *args], check=True, capture_output=True)
+    commit_all(tmp_path, ["branch", "reference"])
     invoke(monkeypatch, tmp_path, "compare", "--base-ref", "reference", "--sarif", "o.sarif")
     comparison = validate(tmp_path / "o.sarif")["runs"][0]["properties"]["codelens"]["comparison"]
     assert (comparison["kind"], comparison["reference"]) == ("revision", "reference")
     assert states(tmp_path / "o.sarif") == {"unchanged"}
+
+
+@pytest.mark.parametrize("command", ["compare", "pr-comment"])
+def test_help_does_not_suggest_code_scanning(command, tmp_path, monkeypatch):
+    text = " ".join(invoke(monkeypatch, tmp_path, command, "--help").output.split())
+    assert "--sarif" in text and "upload-sarif" not in text
