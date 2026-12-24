@@ -1,7 +1,7 @@
 # Architecture recovery: design
 
-> **Status:** implemented (#117 to #132). Each step has a tracking issue,
-> listed under [Build order](#build-order). The tracking issue for the whole programme is #133.
+> **Status:** implemented. The steps are listed under [Build order](#build-order). The issue numbers
+> in this document are not from this repository.
 
 ## Purpose
 

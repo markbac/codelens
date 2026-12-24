@@ -406,7 +406,8 @@ A plugin is an optional set of rule files, found in either of two places:
   give the same name).
 
 The licensed rule sets come this way, in the `codelens-misra` package: plugins `misra` (MISRA C:2012 and C:2023) and
-`iso-ts-17961`. It is not distributed with CodeLens; where you are licensed, install it into the same environment.
+`iso-ts-17961`. It is not distributed with CodeLens and is not on PyPI; if you are licensed and have access, install it
+from its private GitHub repository into the same environment.
 `standards.disable_plugins: [misra]` leaves an installed plugin out, and CodeLens runs the other standards as before.
 
 Enabling a standard whose plugin is missing or disabled stops with a message that says how to install it. A plugin
