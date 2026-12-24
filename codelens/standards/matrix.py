@@ -16,6 +16,8 @@ DISCLAIMER = ("This matrix reports what CodeLens checked or imported. It is not 
               "so \"no findings\" for such a guideline does not show compliance.")
 
 
+from codelens.standards.sourcechecks import runs_on_cpp  # noqa: E402
+
 _LANGUAGE_NAME = {"c": "C", "python": "Python"}
 
 
@@ -41,7 +43,9 @@ def build_matrix(result) -> list[dict]:
         partial = native and rule.coverage == "partial"
         label = "native (partial)" if partial else "native"
         languages = getattr(result, "languages", None)
-        if languages is not None and language not in languages:
+        # C++ files get the text checks, and findings imported from tools that know C++
+        on_cpp = language == "c" and "cpp" in (languages or ()) and (not native or runs_on_cpp(rule))
+        if languages is not None and language not in languages and not on_cpp:
             status, how = "not assessed", f"no {_LANGUAGE_NAME[language]} files"
         elif rule.check_type == "manual":
             status, how = "manual review", "manual"

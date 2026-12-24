@@ -2001,7 +2001,7 @@ def dump_ast(config_path: str, target_file: str, var_name: str, fn_name: str,
     import clang.cindex as ci
 
     from codelens.config import load_config
-    from codelens.parser.ewp import parse_ewp
+    from codelens.parser.ewp import is_cpp, parse_ewp
 
     _print_header("dump-ast", config_path)
 
@@ -2022,7 +2022,7 @@ def dump_ast(config_path: str, target_file: str, var_name: str, fn_name: str,
     # Build shared clang args (no file-specific parts yet)
     # ------------------------------------------------------------------
     def _build_clang_args(tu_info):
-        args = ["-x", "c", "--target=arm-none-eabi"]
+        args = ["-x", "c++" if is_cpp(tu_info.path) else "c", "--target=arm-none-eabi"]
         for d in config.iar_compat_defines:
             args.append(d if d.startswith("-U") else f"-D{d}")
         for d in tu_info.defines:

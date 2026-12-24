@@ -18,9 +18,7 @@ from pathlib import Path
 
 from codelens.config import CodeLensConfig
 from codelens.model.project import IARGroup
-from codelens.parser.ewp import EWPParseResult, TranslationUnit, _classify_boundary
-
-_C_SUFFIXES = (".c",)
+from codelens.parser.ewp import C_SUFFIXES, CPP_SUFFIXES, EWPParseResult, TranslationUnit, _classify_boundary, is_cpp
 
 
 def _norm(raw: str, base: Path) -> Path:
@@ -58,7 +56,7 @@ def _result(config, units, groups, defines, includes, name) -> EWPParseResult:
 # --- Keil uVision ---------------------------------------------------------------------
 
 def parse_uvprojx(config: CodeLensConfig) -> EWPParseResult:
-    """Read one target of a Keil .uvprojx: defines, include paths, and the C files of its groups."""
+    """Read one target of a Keil .uvprojx: defines, include paths, and the C and C++ files of its groups."""
     path = config.project.uvprojx
     if path is None or not path.exists():
         raise FileNotFoundError(f"Keil project file not found: {path}")
@@ -81,9 +79,10 @@ def parse_uvprojx(config: CodeLensConfig) -> EWPParseResult:
         gname = (group.findtext("GroupName") or "").strip()
         for file_el in group.findall("./Files/File"):
             fpath = (file_el.findtext("FilePath") or "").strip()
-            # FileType 1 is C source (2 assembler, 5 C++). Fall back to the suffix when it is missing.
+            # FileType 1 is C source, 8 C++ (2 assembler, 5 text). Fall back to the suffix when it is missing.
             ftype = (file_el.findtext("FileType") or "").strip()
-            if not fpath or (ftype and ftype != "1") or (not ftype and not fpath.lower().endswith(_C_SUFFIXES)):
+            wanted = {"": C_SUFFIXES, "1": ("",), "8": CPP_SUFFIXES}.get(ftype, ())
+            if not fpath or not fpath.lower().endswith(wanted):
                 continue
             full = _norm(fpath, base)
             groups.setdefault(gname, IARGroup(name=gname)).files.append(full)
@@ -131,13 +130,19 @@ def parse_cproject(config: CodeLensConfig) -> EWPParseResult:
 
     defines: list[str] = []
     includes: list[Path] = []
+    cpp_defines: list[str] = []           # the C++ compiler has options of its own
+    cpp_includes: list[Path] = []
     for option in cfg.iter("option"):
         kind = option.get("superClass", "")
         values = [v.get("value", "") for v in option.findall("listOptionValue")]
-        if kind.endswith("c.compiler.option.definedsymbols") or kind.endswith("c.compiler.option.defs"):
+        if kind.endswith(("c.compiler.option.definedsymbols", "c.compiler.option.defs")):
             defines += [v.strip() for v in values if v.strip()]
-        elif kind.endswith("c.compiler.option.includepaths") or kind.endswith("c.compiler.option.incpath"):
+        elif kind.endswith(("c.compiler.option.includepaths", "c.compiler.option.incpath")):
             includes += [p for p in (_cdt_include(v, proj_dir, build_dir) for v in values) if p]
+        elif kind.endswith(("cpp.compiler.option.definedsymbols", "cpp.compiler.option.defs")):
+            cpp_defines += [v.strip() for v in values if v.strip()]
+        elif kind.endswith(("cpp.compiler.option.includepaths", "cpp.compiler.option.incpath")):
+            cpp_includes += [p for p in (_cdt_include(v, proj_dir, build_dir) for v in values) if p]
 
     entries = [(e.get("name", ""), [x for x in (e.get("excluding") or "").split("|") if x])
                for e in cfg.findall(".//sourceEntries/entry") if e.get("kind", "sourcePath") == "sourcePath"]
@@ -150,8 +155,8 @@ def parse_cproject(config: CodeLensConfig) -> EWPParseResult:
         top = _norm(name, proj_dir)
         if not top.is_dir():
             continue
-        for src in sorted(top.rglob("*.c")):
-            if _excluded(src.relative_to(top), excluding):
+        for src in sorted(top.rglob("*.*")):
+            if src.suffix not in C_SUFFIXES or _excluded(src.relative_to(top), excluding):
                 continue
             try:
                 group = src.relative_to(proj_dir).parts[0] if src.parent != proj_dir else ""
@@ -160,6 +165,7 @@ def parse_cproject(config: CodeLensConfig) -> EWPParseResult:
             if group:
                 groups.setdefault(group, IARGroup(name=group)).files.append(src)
             units.append(TranslationUnit(
-                path=src, defines=list(config.iar_compat_defines) + defines, include_paths=list(includes),
+                path=src, defines=list(config.iar_compat_defines) + (cpp_defines if is_cpp(src) else defines),
+                include_paths=list(cpp_includes if is_cpp(src) else includes),
                 boundary_class=_classify_boundary(src, config), iar_group=group or None))
     return _result(config, units, groups, defines, includes, cfg_name)

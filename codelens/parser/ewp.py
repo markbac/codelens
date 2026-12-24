@@ -25,6 +25,15 @@ from codelens.config import CodeLensConfig
 from codelens.model.project import BoundaryClass, IARGroup
 
 
+CPP_SUFFIXES = (".cpp", ".cc", ".cxx")
+C_SUFFIXES = (".c", *CPP_SUFFIXES)       # what clang parses
+
+
+def is_cpp(path) -> bool:
+    """A C++ source file. Headers have no language of their own: they follow the file that includes them."""
+    return str(path).lower().endswith(CPP_SUFFIXES)
+
+
 @dataclass
 class TranslationUnit:
     path: Path
@@ -214,8 +223,8 @@ def _walk_groups(
             path = _expand_path(name_el.text.strip(), proj_dir, toolkit_dir)
             if path is None:
                 continue
-            if path.suffix.lower() not in (".c",):
-                continue  # only parse .c files
+            if path.suffix.lower() not in C_SUFFIXES:
+                continue  # only parse C and C++ files
 
             # Check for per-file settings override
             file_defines = list(global_defines)
@@ -316,7 +325,7 @@ def parse_ewp(config: CodeLensConfig) -> EWPParseResult:
         if name_el is None or not name_el.text:
             continue
         path = _expand_path(name_el.text.strip(), proj_dir, toolkit_dir)
-        if path is None or path.suffix.lower() != ".c":
+        if path is None or path.suffix.lower() not in C_SUFFIXES:
             continue
         boundary = _classify_boundary(path, config)
         tu = TranslationUnit(

@@ -174,14 +174,15 @@ The old names will be removed in a later release.
 
 **Keil.** `project.uvprojx: MDK-ARM/project.uvprojx`. `project.configuration` names the *target*
 (a project with one target needs no name). CodeLens reads the target's `Define` and `IncludePath`
-(comma, space or semicolon separated, relative to the `.uvprojx`), and the C files of its groups
-(file type 1; assembler and C++ are skipped). Groups become CodeLens groups. Whatever the target
+(comma, space or semicolon separated, relative to the `.uvprojx`), and the C and C++ files of its groups
+(file types 1 and 8; assembler is skipped). Groups become CodeLens groups. Whatever the target
 keeps in "Misc controls" or in the compiler itself is not read.
 
 **STM32CubeIDE / CDT.** `project.cproject: .cproject`. `project.configuration` names the build
-configuration (`Debug`, `Release`). Defines and include paths come from the C compiler options;
+configuration (`Debug`, `Release`). Defines and include paths come from the C compiler options, and
+for C++ files from the C++ compiler options;
 `${workspace_loc:/${ProjName}/...}` is resolved, relative paths are resolved from the build
-directory, and any other `${variable}` is left out. Source files are the `*.c` files under the
+directory, and any other `${variable}` is left out. Source files are the C and C++ files under the
 configuration's source folders minus its `excluding` entries.
 
 For both, set `scope.first_party` to the folders that hold your code (for example
@@ -261,14 +262,14 @@ scope:
 against the bare file or directory name), for example `exclude: ["test/*", "*_generated.c"]`.
 `.git`, `build`, `__pycache__`, `.cache`, `node_modules` and `.pytest_cache` are always skipped.
 
-codelens recursively globs `*.c` under `source_dir`. There is no compile database in this mode,
+codelens looks for C and C++ files (`.c`, `.cpp`, `.cc`, `.cxx`) under `source_dir`. There is no compile database in this mode,
 so include paths are per project, not per file. Three keys control them (all under `project:`):
 
 | Key | Meaning |
 | --- | --- |
-| `source_dir` | Root that is searched for `*.c` and `*.h`. |
+| `source_dir` | Root that is searched for source files and headers. |
 | `include_dirs` | Explicit include path, in search order. Use it to pick one of several ports. Default: none. |
-| `include_mode` | `all` (default) adds every directory that holds a header. `used` adds only directories reached by an `#include` from the in-scope `.c` files, following headers transitively. Ignored when `include_dirs` is set. |
+| `include_mode` | `all` (default) adds every directory that holds a header. `used` adds only directories reached by an `#include` from the in-scope source files, following headers transitively. Ignored when `include_dirs` is set. |
 
 and `scope.exclude` (above) leaves paths out of the scan altogether.
 

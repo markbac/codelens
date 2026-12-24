@@ -22,7 +22,7 @@ Other `tool` keys, all optional:
 |---|---|
 | `target` | clang target; default `arm-none-eabi`, `native` for host builds |
 | `sysroot`, `system_include_dirs` | where the compiler's headers are; setting `system_include_dirs` skips auto-detection |
-| `clang_args` | extra arguments for every translation unit, e.g. `["-std=c11"]` |
+| `clang_args` | extra arguments for every translation unit, e.g. `["-std=c11"]`; a `-std=` is used only for files of its language, C or C++ |
 | `auto_detect_includes` | ask the compiler for its include paths (default `true`) |
 | `parse_error_threshold` | share of files with fatal or error diagnostics tolerated by `--fail-on-parse-error` (default `0.0`) |
 | `jobs`, `parse_timeout`, `parse_cache` | parallel parse workers, seconds per file, parse cache -- see [Commands](getting-started.md#commands) |
@@ -47,7 +47,7 @@ project:
   python_dir: tools        # where to look for .py files; default source_dir, else proj_dir
 ```
 
-`languages` takes `c` and `python`. Left empty, a directory-mode folder with `.c` files is C and
+`languages` takes `c` and `python`. Left empty, a directory-mode folder with C or C++ files is `c` and
 one with `.py` files is Python; both can be on. A C build input (`ewp`, `compile_commands`,
 `uvprojx`, `cproject`) means C only, plus Python when `python_dir` is set. Python files are found under `python_dir` (default
 `source_dir`, else `proj_dir`), skipping virtual environments, build output, caches,
@@ -812,6 +812,5 @@ bibliography -- what each source is, and which codelens metric it backs.
   complexity-vs-defect correlation feature above.
 - Chidamber, S.R., and Kemerer, C.K. (1994). "A Metrics Suite for Object Oriented
   Design." *IEEE Transactions on Software Engineering*, 20(6), 476-493. -- The CK
-  metrics suite (WMC, DIT, NOC, CBO, RFC, LCOM). Not implemented in codelens -- C has no classes,
-  so class-coupling and inheritance-depth metrics don't apply -- but a natural next
-  reference for C++ code.
+  metrics suite (WMC, DIT, NOC, CBO, RFC, LCOM). Not implemented in codelens, which measures C++ per function
+  ([C++](cpp.md)), but a natural next reference for class metrics.

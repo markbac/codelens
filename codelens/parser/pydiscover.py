@@ -13,7 +13,7 @@ from pathlib import Path
 
 from codelens.config import CodeLensConfig
 from codelens.parser.dirscan import _classify_boundary
-from codelens.parser.ewp import TranslationUnit
+from codelens.parser.ewp import C_SUFFIXES, TranslationUnit
 
 _SKIP_DIRS = {
     ".venv", "venv", "env", ".tox", ".nox", "build", "dist", "__pycache__", "site-packages",
@@ -56,7 +56,7 @@ def _matches(rel: str, name: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatch(rel, p) or fnmatch.fnmatch(name, p) for p in patterns)
 
 
-def _walk(root: Path, suffix: str, patterns: list[str], ignored: tuple[set[str], set[str]]):
+def _walk(root: Path, suffix: str | tuple[str, ...], patterns: list[str], ignored: tuple[set[str], set[str]]):
     ignored_files, ignored_dirs = ignored
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
@@ -126,7 +126,7 @@ def discover_python(config: CodeLensConfig) -> list[TranslationUnit]:
     ]
 
 
-def _has_file(root: Path | None, suffix: str, patterns: list[str]) -> bool:
+def _has_file(root: Path | None, suffix: str | tuple[str, ...], patterns: list[str]) -> bool:
     if root is None or not Path(root).is_dir():
         return False
     return next(_walk(Path(root), suffix, patterns, (set(), set())), None) is not None
@@ -135,7 +135,7 @@ def _has_file(root: Path | None, suffix: str, patterns: list[str]) -> bool:
 def detect_languages(config: CodeLensConfig) -> list[str]:
     """project.languages when set. Otherwise a C build input (an .ewp, compile_commands, Keil or
     CubeIDE project) means C, plus Python only when project.python_dir names where it is, so a
-    stray script in an existing C project changes nothing. In directory mode, .c files mean C and
+    stray script in an existing C project changes nothing. In directory mode, C and C++ files mean C and
     .py files mean Python."""
     if config.project.languages:
         return list(config.project.languages)
@@ -146,7 +146,7 @@ def detect_languages(config: CodeLensConfig) -> list[str]:
             langs.append("python")
         return langs
     langs = []
-    if _has_file(config.project.source_dir, ".c", patterns):
+    if _has_file(config.project.source_dir, C_SUFFIXES, patterns):
         langs.append("c")
     if _has_file(python_root(config), ".py", patterns):
         langs.append("python")

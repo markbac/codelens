@@ -19,7 +19,7 @@ _MODULE_VERSION = "ast_walker-0.5.1"  # fixed: defensive CursorKind access via g
 
 from codelens.config import CodeLensConfig, macro_name
 from codelens.model.project import FunctionMetrics, GlobalVarInfo, ParameterInfo
-from codelens.parser.ewp import TranslationUnit
+from codelens.parser.ewp import TranslationUnit, is_cpp
 from codelens.sysinc import detect_system_includes, target_args
 
 # Lazy import -- clang may not be available until venv is set up
@@ -100,6 +100,75 @@ def _extent_tokens(cursor) -> list[str]:
                 if t.location.offset < end and t.location.file and t.location.file.name == file.name]
     except Exception:
         return []
+
+
+_FUNCTION_KINDS = ("FUNCTION_DECL", "CXX_METHOD", "CONSTRUCTOR", "DESTRUCTOR", "CONVERSION_FUNCTION", "FUNCTION_TEMPLATE")
+_SCOPE_KINDS = ("NAMESPACE", "CLASS_DECL", "STRUCT_DECL", "UNION_DECL", "CLASS_TEMPLATE",
+                "CLASS_TEMPLATE_PARTIAL_SPECIALIZATION")
+# C words that a project defines for old C compilers, and that C++ has as keywords
+_CPP_KEYWORD_MACROS = {"static_assert", "bool", "true", "false", "inline", "alignas", "alignof", "thread_local", "nullptr"}
+
+
+def _qualified_name(cursor) -> str:
+    """A C++ function's name with its namespaces and classes (``n::Widget::run``). C functions, and
+    C++ ones with C linkage, are their plain name, so calls between the languages match."""
+    if cursor.kind.name == "FUNCTION_DECL" and cursor.mangled_name == cursor.spelling:
+        return cursor.spelling
+    parts = [cursor.spelling.split("<", 1)[0] if cursor.kind.name == "CONSTRUCTOR" else cursor.spelling]
+    parent = cursor.semantic_parent
+    while parent is not None and parent.kind.name in (*_SCOPE_KINDS, "LINKAGE_SPEC"):
+        if parent.kind.name != "LINKAGE_SPEC":
+            parts.append(parent.spelling if parent.spelling and "(" not in parent.spelling else "(anonymous)")
+        parent = parent.semantic_parent
+    return "::".join(reversed(parts))
+
+
+def _unresolved_callee(call) -> str:
+    """In a template only the last part of a callee's name is known (``t.run()`` -> ``run``)."""
+    first = next(call.get_children(), None)
+    if not call.spelling and first is not None and first.kind.name in ("MEMBER_REF_EXPR", "OVERLOADED_DECL_REF"):
+        tokens = [t.spelling for t in first.get_tokens() if t.kind.name == "IDENTIFIER"]
+        return first.spelling or (tokens[-1] if tokens else "")
+    return call.spelling
+
+
+def _called_in_headers(translation_unit, tu_path: Path, config: CodeLensConfig) -> set[str]:
+    """Functions that inline code in the project's own headers calls. Those bodies are not measured,
+    but what they call is not dead."""
+    roots = [Path(d).resolve() for d in (config.project.source_dir, config.project.proj_dir) if d]
+    own: dict[str, bool] = {}
+    out: set[str] = set()
+    for top in translation_unit.cursor.get_children():
+        name = top.location.file.name if top.location.file else ""
+        if name not in own:
+            path = Path(name)
+            own[name] = bool(name) and path != tu_path and any(path.resolve().is_relative_to(r) for r in roots)
+        if not own[name]:
+            continue
+        for node in top.walk_preorder():
+            try:
+                if node.kind.name != "CALL_EXPR":
+                    continue
+                ref = node.referenced
+                known = ref is not None and ref.kind.name in _FUNCTION_KINDS
+                out.add(_qualified_name(ref) if known else _unresolved_callee(node))
+            except ValueError:
+                pass                             # a cursor kind the Python bindings do not know
+    return out - {""}
+
+
+def _is_public(cursor, ci, cpp: bool) -> bool:
+    if not cpp:
+        return cursor.storage_class != ci.StorageClass.STATIC
+    return (cursor.linkage != ci.LinkageKind.INTERNAL
+            and cursor.access_specifier not in (ci.AccessSpecifier.PRIVATE, ci.AccessSpecifier.PROTECTED))
+
+
+def _called_implicitly(cursor) -> bool:
+    """C++ functions that run without a call by name: destructors, operators, conversions, and
+    constructors and virtual methods, whose caller may only know a base class or a template type."""
+    return (cursor.kind.name in ("CONSTRUCTOR", "DESTRUCTOR", "CONVERSION_FUNCTION")
+            or cursor.spelling.startswith("operator") or cursor.is_virtual_method())
 
 
 def _is_isr(cursor) -> bool:
@@ -236,6 +305,8 @@ class _FunctionVisitor:
         self.cursor = cursor
         self.tu_path = tu_path
         self.config = config
+        self._cpp = is_cpp(tu_path)
+        self.name = _qualified_name(cursor) if self._cpp else cursor.spelling
         self.ci = _clang
         # Configurable assert-macro names (config.assert_names) with the module
         # default as a fallback -- lets a project-specific assert macro (e.g.
@@ -282,7 +353,7 @@ class _FunctionVisitor:
 
         self._branch_kinds = _ck(
             'IF_STMT', 'WHILE_STMT', 'FOR_STMT', 'DO_STMT',
-            'CASE_STMT', 'CONDITIONAL_OPERATOR',
+            'CASE_STMT', 'CONDITIONAL_OPERATOR', 'CXX_FOR_RANGE_STMT', 'CXX_CATCH_STMT',
         )
         self._compound_stmt = _ck('COMPOUND_STMT')
         self._return_stmt   = _ck('RETURN_STMT')
@@ -302,7 +373,7 @@ class _FunctionVisitor:
             'BINARY_OPERATOR', 'UNARY_OPERATOR',
             'COMPOUND_ASSIGN_OPERATOR', 'COMPOUND_ASSIGNMENT_OPERATOR',
             'CONDITIONAL_OPERATOR', 'IF_STMT', 'WHILE_STMT', 'FOR_STMT',
-            'DO_STMT', 'SWITCH_STMT', 'CALL_EXPR',
+            'DO_STMT', 'SWITCH_STMT', 'CALL_EXPR', 'CXX_FOR_RANGE_STMT',
             'ARRAY_SUBSCRIPT_EXPR', 'MEMBER_REF_EXPR',
         )
         self._operand_kinds = _ck(
@@ -318,7 +389,7 @@ class _FunctionVisitor:
         statics have the function as semantic parent and are not global state (#61)."""
         try:
             parent = ref.semantic_parent
-            return parent is not None and parent.kind == self.ci.CursorKind.TRANSLATION_UNIT
+            return parent is not None and parent.kind.name in ("TRANSLATION_UNIT", "NAMESPACE")
         except Exception:
             return False
 
@@ -575,7 +646,7 @@ class _FunctionVisitor:
             # of the whole subtree (issue #46, #72).
             try:
                 op = self._own_operator(cursor)
-                if op in ("&&", "||"):
+                if op in ("&&", "||", "and", "or"):
                     self.cc += 1
                     self.cognitive += 1
                 if op == "=":
@@ -636,8 +707,10 @@ class _FunctionVisitor:
 
         # Calls
         if ck in self._call_expr:
-            callee_name = cursor.spelling
-            if callee_name:
+            callee_name = self._callee_name(cursor) if self._cpp else cursor.spelling
+            if callee_name is None:
+                pass                                  # C++: nothing the source calls
+            elif callee_name:
                 if callee_name in self._assert_names:
                     self.assert_count += 1
                 else:
@@ -663,7 +736,6 @@ class _FunctionVisitor:
                 ref = cursor.referenced
                 if ref:
                     var_decl  = getattr(ci.CursorKind, 'VAR_DECL', None)
-                    func_decl = getattr(ci.CursorKind, 'FUNCTION_DECL', None)
                     if var_decl and ref.kind == var_decl:
                         # File-scope variables only (#61): locals and parameters are not
                         # shared state, and a local that shadows a global must not be
@@ -676,8 +748,8 @@ class _FunctionVisitor:
                     # Function referenced by address (e.g. stored in a struct/array
                     # initialiser as a function pointer).  Treat it the same as a
                     # direct call so it is never wrongly flagged as dead code.
-                    elif func_decl and ref.kind == func_decl:
-                        name = ref.spelling
+                    elif ref.kind.name in _FUNCTION_KINDS:
+                        name = self._project_name(ref) if self._cpp else ref.spelling
                         if name:
                             self.callees.add(name)
             except ValueError:
@@ -713,6 +785,25 @@ class _FunctionVisitor:
         if ck in self._compound_stmt:
             self.current_depth -= 1
 
+    def _project_name(self, ref) -> str | None:
+        """Qualified name of a referenced C++ function. None for the iterator, conversion and string
+        operators that a system header adds to plain syntax, and for another overload of this
+        function, which shares its name and would look like recursion."""
+        name = _qualified_name(ref)
+        if name == self.name and ref.get_usr() != self.cursor.get_usr() and ref.kind == self.cursor.kind:
+            return None
+        if _called_implicitly(ref) and ref.location.is_in_system_header:
+            return None
+        return name
+
+    def _callee_name(self, cursor) -> str | None:
+        """The C++ function a call names; "" when it goes through a pointer, None when there is none
+        to record."""
+        ref = cursor.referenced
+        if ref is not None and ref.kind.name in _FUNCTION_KINDS:
+            return self._project_name(ref)
+        return _unresolved_callee(cursor)
+
     def _extract_parameters(self):
         for child in self.cursor.get_children():
             if child.kind == getattr(self.ci.CursorKind, 'PARM_DECL', None):
@@ -743,7 +834,9 @@ class _FunctionVisitor:
     def collect(self) -> FunctionMetrics:
         self._extract_parameters()
         for child in self.cursor.get_children():
-            if child.kind in self._compound_stmt:
+            # A constructor's member initialisers and a function-level try are code as well
+            if child.kind in self._compound_stmt or child.kind.name == "CXX_TRY_STMT" or (
+                    self.cursor.kind.name == "CONSTRUCTOR" and child.kind.is_expression()):
                 self._visit(child, nesting=0, parent=self.cursor)
 
         loc = self._compute_loc()
@@ -776,7 +869,7 @@ class _FunctionVisitor:
         vocab_conc = halstead["vocabulary"] / max(2 * loc, 1)
 
         fm = FunctionMetrics(
-            name=self.cursor.spelling or "<unnamed>",
+            name=self.name or "<unnamed>",
             file=self.tu_path,
             line=self.cursor.location.line if self.cursor.location else 0,
             loc=loc,
@@ -853,24 +946,29 @@ def build_clang_args(tu_info: TranslationUnit, config: CodeLensConfig) -> list[s
     # "incompatible redeclaration", regardless of how textbook-correct our signature
     # looks. This disables that recognition entirely so our own stub declarations are
     # authoritative, which is what we want anyway since we don't have real headers.
+    cpp = is_cpp(tu_info.path)
+    language = "c++" if cpp else "c"
     detected_includes: tuple[str, ...] = ()
     detected_triple: str = ""
     if config.tool.system_include_dirs:
         sys_dirs = config.tool.system_include_dirs
     elif config.tool.auto_detect_includes:
         detected_includes, _compiler, detected_triple = detect_system_includes(
-            config.tool.target, str(config.tool.sysroot or "")
+            config.tool.target, str(config.tool.sysroot or ""), language
         )
         sys_dirs = [Path(d) for d in detected_includes]
     else:
         sys_dirs = []
 
+    skip = {d for d in config.iar_compat_defines if cpp and macro_name(d) in _CPP_KEYWORD_MACROS}
     clang_args = [
-        "-x", "c", *target_args(config.tool.target, detected_triple), "-fno-builtin",
+        "-x", language, *target_args(config.tool.target, detected_triple), "-fno-builtin",
         "-fshort-enums",
     ]
 
     for d in config.iar_compat_defines:
+        if d in skip:
+            continue
         if d.startswith("-U"):
             clang_args.append(d)
         else:
@@ -878,7 +976,8 @@ def build_clang_args(tu_info: TranslationUnit, config: CodeLensConfig) -> list[s
             clang_args.append(f"-D{d}")
 
     for d in tu_info.defines:
-        clang_args.append(f"-D{d}")
+        if d not in skip:
+            clang_args.append(f"-D{d}")
 
     stubs_dir = config.config_path.parent / "iar_stubs"
     if stubs_dir.exists():
@@ -910,7 +1009,8 @@ def build_clang_args(tu_info: TranslationUnit, config: CodeLensConfig) -> list[s
     if any(a.startswith(("--target=", "-target")) for a in extra):
         clang_args = [a for a in clang_args if not a.startswith("--target=")]
     clang_args.extend(extra)
-    clang_args.extend(config.tool.clang_args)
+    # A project-wide -std is for one of the two languages, and clang refuses it on the other
+    clang_args.extend(a for a in config.tool.clang_args if not a.startswith("-std=") or ("++" in a) == cpp)
     return clang_args
 
 
@@ -942,7 +1042,7 @@ def walk_translation_unit(
             options=ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD,
         )
     except Exception as e:
-        return [], [], [], 0, [], {}, {}, {}, [], [{"severity": "fatal", "message": str(e), "line": 0}]
+        return [], [], [], [], 0, [], {}, {}, {}, [], [{"severity": "fatal", "message": str(e), "line": 0}]
 
     # Capture parse diagnostics -- errors/warnings from libclang itself. A file can
     # report a plausible function count while one specific construct silently failed
@@ -1011,6 +1111,7 @@ def walk_translation_unit(
             pass
 
     tu_path = tu_info.path
+    cpp = is_cpp(tu_path)
 
     type_decl_count = 0
 
@@ -1034,7 +1135,6 @@ def walk_translation_unit(
             (e.g. a vtable or state block stored inside a larger struct)
         """
         _decl_ref  = getattr(ci.CursorKind, 'DECL_REF_EXPR', None)
-        _func_decl = getattr(ci.CursorKind, 'FUNCTION_DECL', None)
         _var_decl  = getattr(ci.CursorKind, 'VAR_DECL',      None)
 
         def _walk(c):
@@ -1047,8 +1147,8 @@ def walk_translation_unit(
                     try:
                         ref = c.referenced
                         if ref:
-                            if _func_decl and ref.kind == _func_decl and ref.spelling:
-                                name = ref.spelling
+                            if ref.kind.name in _FUNCTION_KINDS and ref.spelling:
+                                name = _qualified_name(ref) if cpp else ref.spelling
                                 file_scope_fn_refs.add(name)
                                 dispatch_tables_raw.setdefault(var_name, [])
                                 if name not in dispatch_tables_raw[var_name]:
@@ -1083,15 +1183,21 @@ def walk_translation_unit(
                 visit_top(child)
             return
 
-        # Function definitions (not declarations)
-        _func_decl = getattr(ci.CursorKind, 'FUNCTION_DECL', None)
-        if _func_decl and ck == _func_decl and cursor.is_definition():
+        if ck.name == "LAMBDA_EXPR":
+            return                               # its locals are not file-scope variables
+
+        # Function definitions (not declarations, and not `= default`)
+        if ck.name in _FUNCTION_KINDS and cursor.is_definition():
+            if cursor.is_default_method():
+                return
             visitor = _FunctionVisitor(cursor, tu_path, config)
             fm = visitor.collect()
             fm.is_isr = _is_isr(cursor)
             fm.documented = _is_doxygen(cursor)
-            fm.is_public = cursor.storage_class != ci.StorageClass.STATIC
+            fm.is_public = _is_public(cursor, ci, cpp)
             functions.append(fm)
+            if cpp and _called_implicitly(cursor):
+                file_scope_fn_refs.add(fm.name)
             return
 
         # Type declarations (struct, enum, typedef, union) -- count as abstract tokens
@@ -1160,6 +1266,9 @@ def walk_translation_unit(
     for cursor in translation_unit.cursor.get_children():
         if cursor.location.file and Path(cursor.location.file.name) == tu_path:
             visit_top(cursor)
+
+    if cpp:
+        file_scope_fn_refs |= _called_in_headers(translation_unit, tu_path, config)
 
     # Attach type_decl_count to the first function as a module-level annotation,
     # or stash it as a side-channel via a sentinel GlobalVarInfo with a special name.

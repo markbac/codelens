@@ -340,7 +340,7 @@ def _parse_parallel(tu_dicts: list[dict], config: CodeLensConfig, workers: int,
 # Parse cache -- keyed by everything that can change a file's parse result
 # ---------------------------------------------------------------------------
 
-_CACHE_SCHEMA = 2   # 2: results carry a language-data dict before the error
+_CACHE_SCHEMA = 3   # 2: results carry a language-data dict before the error; 3: C++ files parsed as C++
 
 
 def _sha(data: bytes) -> str:

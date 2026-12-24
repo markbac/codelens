@@ -1,9 +1,9 @@
 """
 Directory-scan mode -- build a synthetic project without any IAR .ewp file.
 
-Recursively globs `project.source_dir` for `*.c` files, the same "just point
+Recursively looks in `project.source_dir` for C and C++ files, the same "just point
 it at a folder" approach the older code_governance toolkit used with
-ccccc/scc directly on a directory of C sources. There's no compile database
+ccccc/scc directly on a directory of sources. There's no compile database
 to draw per-file include paths and defines from, so every directory
 containing a header is added as an include path for every translation unit --
 blunt, but workable for a single-configuration codebase without a full IAR
@@ -28,11 +28,12 @@ from rich.console import Console
 
 from codelens.config import CodeLensConfig
 from codelens.model.project import BoundaryClass, IARGroup
-from codelens.parser.ewp import TranslationUnit
+from codelens.parser.ewp import C_SUFFIXES, TranslationUnit
 
 console = Console()
 
 _INCLUDE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]', re.MULTILINE)
+_HEADER_SUFFIXES = (".h", ".hpp", ".hh", ".hxx")
 _DEFAULT_IGNORED_DIRS = {".git", "build", "__pycache__", ".cache", "node_modules", ".pytest_cache"}
 
 
@@ -128,7 +129,7 @@ def _duplicate_header_warnings(include_dirs: list[Path], included: set[str], sou
     found: dict[str, list[Path]] = defaultdict(list)
     for d in [*include_dirs, *[o for o in other_dirs if o not in include_dirs]]:
         try:
-            names = sorted(p.name for p in d.iterdir() if p.is_file() and p.suffix in (".h", ".hpp"))
+            names = sorted(p.name for p in d.iterdir() if p.is_file() and p.suffix in _HEADER_SUFFIXES)
         except OSError:
             continue
         for n in names:
@@ -154,11 +155,10 @@ def scan_directory(config: CodeLensConfig) -> DirScanResult:
     source_dir = config.project.source_dir
     exclude_patterns = getattr(config.scope, "exclude", []) or []
 
-    c_files = [
-        p for p in sorted(source_dir.rglob("*.c"))
-        if not _is_excluded(p, source_dir, exclude_patterns)
-    ]
-    headers = [p for p in sorted(source_dir.rglob("*.h")) if not _is_excluded(p.parent, source_dir, exclude_patterns)]
+    found = sorted(source_dir.rglob("*.*"))
+    c_files = [p for p in found if p.suffix in C_SUFFIXES and not _is_excluded(p, source_dir, exclude_patterns)]
+    headers = [p for p in found
+               if p.suffix in _HEADER_SUFFIXES and not _is_excluded(p.parent, source_dir, exclude_patterns)]
 
     if config.project.include_dirs:
         include_dirs = list(config.project.include_dirs)
