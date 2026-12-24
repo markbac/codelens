@@ -12,6 +12,13 @@ from tests.test_pr_check import entries, fb
 from tests.test_sarif_cli import project, run, validate
 
 
+@pytest.fixture(autouse=True)
+def no_ci_diff_base(monkeypatch):
+    """A pull request build sets these, which turns on diff mode against that branch."""
+    for name in ("GITHUB_BASE_REF", "CI_MERGE_REQUEST_DIFF_BASE_SHA"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.mark.parametrize("current, base, state", [
     (fb(), [], "new"),
     (fb(value=30), entries(fb(value=20)), "updated"),
