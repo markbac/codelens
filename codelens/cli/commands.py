@@ -683,7 +683,7 @@ def _handle_baseline(model, config, *, baseline_path, fail_on_breach,
         from codelens.output.sarif import SarifComparison
         comparison = None
         if result is not None and Path(baseline_path).exists():
-            # Resolved findings are left out: GitHub code scanning ignores baselineState and would show them as open
+            # Resolved findings are left out: GitHub code scanning does not use baselineState, so could show them as open
             comparison = SarifComparison(result, "baseline", Path(baseline_path).as_posix())
         _emit_sarif(model, config, sarif_path, breaches, comparison)
     _emit_ci_reports(breaches, model, junit_path, markdown_summary)
@@ -1127,7 +1127,7 @@ def _pr_settings(config_path, **cli):
     )
 
 
-def _build_comparison(config_path, current_path, settings):
+def _build_comparison(config_path, current_path, settings, sarif_path=None):
     from codelens.baseline import compute_breaches
     from codelens.identity import project_root
     from codelens.pr_check import (
@@ -1139,6 +1139,8 @@ def _build_comparison(config_path, current_path, settings):
         no_reference,
     )
 
+    if sarif_path and current_path:
+        raise click.UsageError("--sarif needs the analysis, so it cannot be combined with --current.")
     current_footprint = None
     if current_path:
         current = breaches_from_entries(load_reference(Path(current_path)))
@@ -1183,6 +1185,16 @@ def _build_comparison(config_path, current_path, settings):
         console.print("[yellow][codelens] Footprint limits set but no footprint is recorded for both sides "
                       "(needs project.map_file and a reference written with --findings-json) "
                       "-- not checked.[/yellow]")
+    if sarif_path:
+        from codelens.output.sarif import SarifComparison
+        sarif_comparison = None
+        if reference is not None:
+            from_file = base_path and Path(base_path).exists()
+            sarif_comparison = SarifComparison(
+                comparison.result, kind="file" if from_file else "revision",
+                reference=Path(base_path).as_posix() if from_file else settings.base_ref, include_absent=True,
+                flash_change=comparison.growth("flash_bytes"), ram_change=comparison.growth("ram_bytes"))
+        _emit_sarif(model, config, sarif_path, current, sarif_comparison)
     return comparison
 
 
@@ -1206,14 +1218,15 @@ def _status_text(comparison) -> str:
 
 @cli.command(name="compare")
 @_compare_options
+@_sarif_option
 def compare_cmd(config_path, base_path, base_ref, current_path, markdown_path, max_items,
-                uncertain_gates, fail_on_new, max_flash_growth, max_ram_growth, report_url, base_label):
+                uncertain_gates, fail_on_new, max_flash_growth, max_ram_growth, report_url, base_label, sarif_path):
     """Compare current findings with a reference (target branch) and print the Markdown summary."""
     settings = _pr_settings(
         config_path, base_path=base_path, base_ref=base_ref, max_items=max_items,
         uncertain_gates=uncertain_gates, fail_on_new=fail_on_new, max_flash_growth=max_flash_growth,
         max_ram_growth=max_ram_growth, report_url=report_url, base_label=base_label)
-    comparison = _build_comparison(config_path, current_path, settings)
+    comparison = _build_comparison(config_path, current_path, settings, sarif_path)
     print(_render_and_write(comparison, markdown_path, settings))
     if settings.fail_on_new and not comparison.passed:
         sys.exit(1)
@@ -1221,6 +1234,7 @@ def compare_cmd(config_path, base_path, base_ref, current_path, markdown_path, m
 
 @cli.command(name="pr-comment")
 @_compare_options
+@_sarif_option
 @click.option("--post", "post_to", type=click.Choice(["auto", "github", "gitlab", "none"]), default="auto",
               show_default=True, help="Where to post the comment. auto picks from the CI environment.")
 @click.option("--dry-run", is_flag=True, default=False, help="Print the Markdown, post nothing.")
@@ -1230,7 +1244,7 @@ def compare_cmd(config_path, base_path, base_ref, current_path, markdown_path, m
               help="Also set a commit status named 'codelens' (default pr_check.status).")
 def pr_comment(config_path, base_path, base_ref, current_path, markdown_path, max_items, uncertain_gates,
                fail_on_new, max_flash_growth, max_ram_growth, report_url, base_label, post_to, dry_run,
-               pr_number, no_update, status):
+               pr_number, no_update, status, sarif_path):
     """Post (or update) one quality-check comment on the current PR / MR."""
     from codelens.pr_check import (
         PostError,
@@ -1244,7 +1258,7 @@ def pr_comment(config_path, base_path, base_ref, current_path, markdown_path, ma
         config_path, base_path=base_path, base_ref=base_ref, max_items=max_items,
         uncertain_gates=uncertain_gates, fail_on_new=fail_on_new, max_flash_growth=max_flash_growth,
         max_ram_growth=max_ram_growth, report_url=report_url, base_label=base_label, status=status)
-    comparison = _build_comparison(config_path, current_path, settings)
+    comparison = _build_comparison(config_path, current_path, settings, sarif_path)
     md = _render_and_write(comparison, markdown_path, settings)
 
     platform = detect_platform() if post_to == "auto" else (None if post_to == "none" else post_to)

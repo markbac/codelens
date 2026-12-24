@@ -1,6 +1,8 @@
 """SARIF baselineState: new, worsened, unchanged and resolved findings against a reference (issue #2)."""
 
 import json
+import shutil
+import subprocess
 
 import pytest
 
@@ -56,3 +58,125 @@ def test_analyze_writes_states_only_when_a_baseline_was_compared(tmp_path, monke
     (tmp_path / "src" / "a.c").write_text("int f(int a) { return a; }\n")
     assert "absent" not in analyze()          # code scanning would show resolved findings as open
     assert validate(out)["runs"][0]["properties"]["codelens"]["comparison"]["resolved"] > 0
+
+
+# --- compare and pr-comment ---------------------------------------------------------
+
+FILES = {"c": "a.c", "cpp": "a.cpp", "python": "a.py"}
+# Directory mode does not pick up .cpp files, a compile database does
+CPP_CONFIG = ("project:\n  mode: compile_commands\n  source_dir: .\n  compile_commands: compile_commands.json\n"
+              "scope:\n  first_party: [src]\ntool:\n  target: native\n")
+
+
+def branches(name, count, lang):
+    if lang == "python":
+        body = "".join(f"    if a == {i}:\n        return {i}\n" for i in range(count))
+        return f"def {name}(a):\n{body}    return 0\n\n\n"
+    body = "".join(f"  if (a == {i}) {{ return {i}; }}\n" for i in range(count))
+    return f"int {name}(int a) {{\n{body}  return 0;\n}}\n\n"
+
+
+def calls(name, keyword, callee, lang):
+    """A function whose body has nothing in common with `branches` or with another keyword and callee."""
+    if lang == "python":
+        body = "".join(f"    {keyword} z > {i}:\n        z = {callee}_{i}(z, {i})\n" for i in range(20))
+        return f"def {name}(z):\n{body}    return z\n"
+    body = "".join(f"  {keyword} (z > {i}) {{ z = {callee}_{i}(z, {i}); }}\n" for i in range(20))
+    return f"int {name}(int z) {{\n{body}  return z;\n}}\n"
+
+
+def invoke(monkeypatch, tmp_path, *args, exit_code=0):
+    result = run(monkeypatch, tmp_path, *args)
+    assert result.exit_code == exit_code, result.output
+    return result
+
+
+@pytest.mark.parametrize("lang", ["c", "cpp", "python"])
+def test_compare_writes_every_state(lang, tmp_path, monkeypatch):
+    project(tmp_path)
+    (tmp_path / "src" / "a.c").unlink()
+    source = tmp_path / "src" / FILES[lang]
+    if lang == "cpp":
+        entry = {"directory": str(tmp_path), "file": "src/a.cpp", "command": "c++ -c src/a.cpp"}
+        (tmp_path / "compile_commands.json").write_text(json.dumps([entry]))
+        (tmp_path / "config.yaml").write_text(CPP_CONFIG)
+
+    source.write_text(branches("same", 20, lang) + branches("worse", 21, lang) + calls("gone", "while", "poll", lang))
+    invoke(monkeypatch, tmp_path, "analyze", "--findings-json", "base.json")
+    source.write_text(branches("same", 20, lang) + branches("worse", 30, lang) + calls("added", "if", "read", lang))
+    invoke(monkeypatch, tmp_path, "compare", "--base", "base.json", "--sarif", "o.sarif")
+
+    sarif_run = validate(tmp_path / "o.sarif")["runs"][0]
+    got = {r["properties"]["function"]: r["baselineState"] for r in sarif_run["results"]
+           if r["ruleId"] == "CODELENS-CYCLOMATIC_COMPLEXITY"}
+    assert got == {"same": "unchanged", "worse": "updated", "added": "new", "gone": "absent"}
+    comparison = sarif_run["properties"]["codelens"]["comparison"]
+    assert (comparison["kind"], comparison["reference"]) == ("file", "base.json")
+    assert comparison["languages"] == ["python" if lang == "python" else "c"]
+
+
+def test_resolved_finding_of_a_retired_metric(tmp_path, monkeypatch):
+    project(tmp_path)
+    old = {"id": "src/x.c:f:old_metric", "kind": "function", "file": "src/x.c", "metric": "old_metric",
+           "value": 9, "threshold": 1, "line": 7}
+    (tmp_path / "base.json").write_text(json.dumps({"findings": [old]}))
+    invoke(monkeypatch, tmp_path, "compare", "--base", "base.json", "--sarif", "o.sarif")
+    sarif_run = validate(tmp_path / "o.sarif")["runs"][0]
+    [result] = [r for r in sarif_run["results"] if r["baselineState"] == "absent"]
+    assert (result["ruleId"], result["level"]) == ("old_metric", "warning")
+    assert sarif_run["tool"]["driver"]["rules"][result["ruleIndex"]]["id"] == "old_metric"
+    where = result["locations"][0]["physicalLocation"]
+    assert (where["artifactLocation"]["uri"], where["region"]["startLine"]) == ("src/x.c", 7)
+
+
+def test_compare_records_the_footprint_change(tmp_path, monkeypatch):
+    from codelens.cli import commands
+    project(tmp_path)
+    pipeline = commands._run_pipeline
+
+    def with_footprint(*args, **kwargs):
+        model, config = pipeline(*args, **kwargs)
+        model.footprint = {"flash_bytes": 1500, "ram_bytes": 90}
+        return model, config
+
+    monkeypatch.setattr(commands, "_run_pipeline", with_footprint)
+    (tmp_path / "base.json").write_text(json.dumps(
+        {"findings": [], "footprint": {"flash_bytes": 1000, "ram_bytes": 100}}))
+    invoke(monkeypatch, tmp_path, "compare", "--base", "base.json", "--sarif", "o.sarif")
+    comparison = validate(tmp_path / "o.sarif")["runs"][0]["properties"]["codelens"]["comparison"]
+    assert (comparison["flashBytesChange"], comparison["ramBytesChange"]) == (500, -10)
+
+
+def test_compare_sarif_without_a_reference(tmp_path, monkeypatch):
+    project(tmp_path)
+    invoke(monkeypatch, tmp_path, "compare", "--base", "missing.json", "--sarif", "o.sarif")
+    assert states(tmp_path / "o.sarif") == {None}
+    assert "comparison" not in validate(tmp_path / "o.sarif")["runs"][0]["properties"]["codelens"]
+
+
+def test_sarif_with_current_is_refused(tmp_path, monkeypatch):
+    project(tmp_path)
+    (tmp_path / "base.json").write_text('{"findings": []}')
+    result = invoke(monkeypatch, tmp_path, "compare", "--base", "base.json", "--current", "base.json",
+                    "--sarif", "o.sarif", exit_code=2)
+    assert "cannot be combined with --current" in result.output
+
+
+def test_pr_comment_writes_sarif(tmp_path, monkeypatch):
+    project(tmp_path)
+    (tmp_path / "base.json").write_text('{"findings": []}')
+    invoke(monkeypatch, tmp_path, "pr-comment", "--dry-run", "--base", "base.json", "--sarif", "o.sarif")
+    validate(tmp_path / "o.sarif")
+    assert states(tmp_path / "o.sarif") == {"new"}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_compare_against_a_revision(tmp_path, monkeypatch):
+    project(tmp_path)
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "one"], ["branch", "reference"]):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+    invoke(monkeypatch, tmp_path, "compare", "--base-ref", "reference", "--sarif", "o.sarif")
+    comparison = validate(tmp_path / "o.sarif")["runs"][0]["properties"]["codelens"]["comparison"]
+    assert (comparison["kind"], comparison["reference"]) == ("revision", "reference")
+    assert states(tmp_path / "o.sarif") == {"unchanged"}

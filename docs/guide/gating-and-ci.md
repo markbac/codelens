@@ -265,11 +265,27 @@ extracted is listed as moved, not as one fixed plus one new.
 | `--dry-run` | print the Markdown, post nothing |
 | `--no-update` | create a new comment each time instead of updating the existing one |
 | `--markdown FILE`, `--max-items N`, `--report-url URL` | output controls |
+| `--sarif FILE` | also write SARIF with `baselineState`, including resolved findings; not with `--current` |
 | `--base-label TEXT` | how the reference is named in the comment (default "the target branch") |
 | `--max-flash-growth BYTES`, `--max-ram-growth BYTES` | fail when the footprint grows by more than this; need `project.map_file` |
 
 The comment is identified by a hidden marker, so re-running a pipeline updates it instead of
 adding another.
+
+`--sarif` is for review tools that read `baselineState`, such as
+[pr-pull](https://github.com/markbac/pr-pull). Do not upload this file to GitHub code scanning: it
+does not use `baselineState`, so resolved (`absent`) findings could appear as open alerts. Publish it as an
+artifact instead:
+
+```yaml
+      - run: codelens pr-comment --config config.yaml --base-ref origin/${{ github.base_ref }} --sarif codelens.sarif
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codelens-sarif
+          path: codelens.sarif
+```
 
 ### GitHub Actions
 
