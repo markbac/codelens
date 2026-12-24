@@ -11,7 +11,7 @@ from codelens.cli.commands import __version__
 
 
 def test_version_string():
-    assert __version__ == "0.31.0"
+    assert __version__ == "0.32.0"
 
 
 def test_install_instructions_use_the_repository_at_this_version():
