@@ -597,9 +597,9 @@ def _emit_ci_reports(breaches, model, junit_path, markdown_summary):
         console.print(f"[cyan][codelens][/cyan] Markdown summary: [bold]{target}[/bold]")
 
 
-def _emit_sarif(model, config, path, breaches=None):
+def _emit_sarif(model, config, path, breaches=None, comparison=None):
     from codelens.output.sarif import write_sarif_report
-    written = write_sarif_report(model, config, Path(path), breaches)
+    written = write_sarif_report(model, config, Path(path), breaches, comparison)
     console.print(f"[cyan][codelens][/cyan] SARIF report: [bold]{written}[/bold]")
 
 
@@ -671,12 +671,21 @@ def _handle_baseline(model, config, *, baseline_path, fail_on_breach,
             raise SystemExit(2)
         breaches = _apply_diff_mode(breaches, model, config, changed_since, changed_scope)
 
+    result = None
+    if baseline_path and not update_baseline_flag:
+        result = classify_against_baseline(breaches, load_baseline(Path(baseline_path)), match=config.match)
+
     if github_annotations:
         emit_github_annotations(breaches)
     _emit_gitlab_report(breaches, gitlab_codequality)
     _emit_gitlab_sast(model, breaches, gitlab_sast)
     if sarif_path:
-        _emit_sarif(model, config, sarif_path, breaches)
+        from codelens.output.sarif import SarifComparison
+        comparison = None
+        if result is not None and Path(baseline_path).exists():
+            # Resolved findings are left out: GitHub code scanning ignores baselineState and would show them as open
+            comparison = SarifComparison(result, "baseline", Path(baseline_path).as_posix())
+        _emit_sarif(model, config, sarif_path, breaches, comparison)
     _emit_ci_reports(breaches, model, junit_path, markdown_summary)
     if findings_json:
         from codelens.pr_check import write_findings
@@ -696,8 +705,6 @@ def _handle_baseline(model, config, *, baseline_path, fail_on_breach,
                       f"({len(accepted)} accepted breach(es) on file)")
         return ratchet_failed
 
-    baseline = load_baseline(path)
-    result = classify_against_baseline(breaches, baseline, match=config.match)
     gating = {id(m.current) for m in result.gating()}
     new_or_worsened = [b for b in breaches if id(b) in gating]
     accepted_unchanged = [b for b in breaches if id(b) not in gating]

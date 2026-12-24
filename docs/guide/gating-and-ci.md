@@ -319,6 +319,22 @@ Set `upload-sarif: "true"` (with `permissions: security-events: write`) to send 
 GitHub code scanning. Outside the action, `codelens analyze --sarif out.sarif` (also on `report` and
 `export`, or `sarif` in `output.formats`) writes SARIF 2.1.0 for `github/codeql-action/upload-sarif`.
 
+With `--baseline`, each result of `--sarif` also says how it compares, as SARIF `baselineState`:
+
+| `baselineState` | Finding |
+|---|---|
+| `new` | not in the reference |
+| `updated` | worse than in the reference |
+| `unchanged` | the same or better, including code that was moved or renamed |
+| `absent` | resolved (only from `compare` and `pr-comment`, see [the PR check](#pr--mr-quality-check)) |
+
+`runs[0].properties.codelens.comparison` says what the reference was (`kind`: `baseline`, `file` or
+`revision`, and `reference`), the `languages` analysed, the number of `new`, `worsened`, `unchanged`
+and `resolved` findings, and `flashBytesChange` and `ramBytesChange` when both sides recorded a
+footprint. Neither is written when there is nothing to compare with: no `--baseline`, a baseline file
+that does not exist yet, or `--update-baseline`. The file that `report` writes for `sarif` in
+`output.formats` never has them, so use `--sarif` for states.
+
 The SARIF file also carries the key metrics, so a SARIF viewer shows them without the HTML report:
 
 - `runs[0].properties.codelens.summary`: files, functions, LOC, average and maximum cyclomatic
