@@ -86,8 +86,9 @@ def test_a_plugin_that_does_not_load_is_named(tmp_path, monkeypatch):
 def test_asking_for_a_licensed_standard_without_its_plugin_says_why(std):
     standards = load_standards([], disabled_plugins=["misra", "iso-ts-17961"])
     cfg = StandardsConfig(enabled=[StandardSelection(std)])
-    with pytest.raises(RuleFileError, match="pip install codelens-misra"):
+    with pytest.raises(RuleFileError, match="codelens-misra from its private GitHub repository") as err:
         select_rules(standards, cfg.enabled)
+    assert "pip install codelens-misra" not in str(err.value)  # not on PyPI
 
 
 def test_a_project_file_can_still_supply_its_own_rule_set(tmp_path):

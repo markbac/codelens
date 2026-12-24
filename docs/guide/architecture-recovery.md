@@ -6,7 +6,7 @@
 
 CodeLens builds a model of the architecture as implemented, from the parse it already does, and writes it to
 the JSON export under `architecture`. The design is in
-[`docs/ARCHITECTURE_RECOVERY.md`](../ARCHITECTURE_RECOVERY.md) and the programme is tracked in issue #133.
+[`docs/ARCHITECTURE_RECOVERY.md`](../ARCHITECTURE_RECOVERY.md).
 Every finding carries its evidence and a high, medium or low confidence, as the CBOM does. Inferred results are
 shown next to what you configured (`layers:`), never instead of it.
 

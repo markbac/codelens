@@ -24,7 +24,8 @@ BUILTIN_DIR = Path(__file__).parent / "builtin"
 # of CodeLens: they come in the separate codelens-misra package. standards.disable_plugins leaves a plugin out.
 PLUGINS_DIR = Path(__file__).parent / "plugins"
 PLUGIN_GROUP = "codelens.standards"
-_LICENSED = ("the rule set is licensed and not part of CodeLens: pip install codelens-misra, or check that it is "
+_LICENSED = ("the rule set is licensed and not part of CodeLens: if you have access, install "
+             "codelens-misra from its private GitHub repository (it is not on PyPI), or check that it is "
              "not listed in standards.disable_plugins")
 PLUGIN_HINTS = {"misra": _LICENSED, "iso-ts-17961": _LICENSED}
 CHECK_TYPES = {"native", "import", "manual"}
