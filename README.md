@@ -33,7 +33,7 @@
 3. Install CodeLens and its dependencies (`pyproject.toml` is the single source of truth):
    ```bash
    pip install -e .[dev]      # from a checkout
-   pip install "git+https://github.com/markbac/codelens@v0.31.0"   # or a release; not on PyPI
+   pip install "git+https://github.com/markbac/codelens@v0.32.0"   # or a release; not on PyPI
    ```
 
    **With the other dev tools:** [devtools-installer](https://github.com/markbac/devtools-installer) installs and updates CodeLens on a Windows dev PC, in WSL or in a Windows folder, together with groma, techwright and the rest. Running it again updates everything.

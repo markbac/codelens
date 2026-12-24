@@ -302,7 +302,7 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install "git+https://github.com/markbac/codelens@v0.31.0"
+      - run: pip install "git+https://github.com/markbac/codelens@v0.32.0"
       - run: codelens pr-comment --config config.yaml --base-ref origin/${{ github.base_ref }} --fail-on-new
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -320,7 +320,7 @@ The repository ships a composite action that installs CodeLens from the action's
 ```yaml
 - uses: actions/checkout@v4
   with: { fetch-depth: 0 }
-- uses: markbac/codelens@v0.31.0
+- uses: markbac/codelens@v0.32.0
   with:
     config: config.yaml          # relative to working-directory
     working-directory: firmware  # default "."
@@ -364,7 +364,7 @@ The SARIF file also carries the key metrics, so a SARIF viewer shows them withou
 - Metric-breach results carry `properties` with `metric`, `value`, `threshold` and `function`.
 
 Inputs reach the shell as environment variables, not as pasted text.
-`pip install "git+https://github.com/markbac/codelens@v0.31.0"` in your own workflow works equally well; the pre-commit hook analyses the whole project on each
+`pip install "git+https://github.com/markbac/codelens@v0.32.0"` in your own workflow works equally well; the pre-commit hook analyses the whole project on each
 commit.
 
 ### GitLab merge requests
